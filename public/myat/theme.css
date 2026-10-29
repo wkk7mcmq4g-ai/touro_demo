@@ -4105,3 +4105,44 @@ textarea.myat-cell-input { resize: vertical; min-height: 7rem; }
 .dark .myat-today-status { background:var(--gray-800); color:var(--gray-200); }
 .myat-today-notes { flex-basis:100%; white-space:pre-line; }
 .myat-today-empty { padding:2rem 1rem; text-align:center; color:var(--gray-500); }
+
+/* Περιήγηση (filament/tour/runner): lit-up part + note. */
+.myat-tour { position:fixed; inset:0; z-index:60; }
+.myat-tour-block { position:absolute; inset:0; }
+.myat-tour-spot { position:fixed; border-radius:.75rem; box-shadow:0 0 0 9999px rgb(5 31 56 / .55), 0 0 0 3px var(--myat-azure); pointer-events:none; transition:top .25s, left .25s, width .25s, height .25s; }
+.myat-tour-dim { position:absolute; inset:0; background:rgb(5 31 56 / .55); }
+.myat-tour-note { position:fixed; width:340px; max-width:calc(100vw - 24px); padding:1rem 1.125rem; border-radius:1rem; background:#fff; color:var(--gray-700); box-shadow:0 20px 50px -12px rgb(0 0 0 / .35); }
+.myat-tour.is-center .myat-tour-note { top:50%; left:50%; transform:translate(-50%, -50%); width:400px; }
+.myat-tour.is-phone .myat-tour-note { top:auto; left:12px; right:12px; bottom:12px; width:auto; transform:none; }
+.dark .myat-tour-note { background:var(--gray-900); color:var(--gray-300); }
+.myat-tour-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:.25rem; }
+.myat-tour-count { font-size:.75rem; font-weight:700; letter-spacing:.04em; color:var(--myat-azure-dark); }
+.myat-tour-x { font-size:1.375rem; line-height:1; color:var(--gray-400); padding:0 .25rem; }
+.myat-tour-title { font-size:1.0625rem; font-weight:800; color:var(--myat-navy); margin-bottom:.25rem; }
+.dark .myat-tour-title { color:#fff; }
+.myat-tour-text { font-size:.9375rem; line-height:1.5; }
+.myat-tour-dots { display:flex; gap:.3rem; margin:.875rem 0 .75rem; }
+.myat-tour-dots span { width:.4rem; height:.4rem; border-radius:999px; background:var(--gray-300); transition:width .2s; }
+.myat-tour-dots span.is-on { width:1.1rem; background:var(--myat-azure); }
+.dark .myat-tour-dots span { background:var(--gray-700); }
+.dark .myat-tour-dots span.is-on { background:var(--myat-azure); }
+.myat-tour-actions { display:flex; align-items:center; gap:.5rem; }
+.myat-tour-off { margin-right:auto; font-size:.8125rem; color:var(--gray-500); text-decoration:underline; text-underline-offset:2px; text-align:left; }
+.myat-tour-back, .myat-tour-next { height:2.25rem; padding:0 1rem; border-radius:.625rem; font-size:.875rem; font-weight:700; }
+.myat-tour-back { border:1px solid var(--gray-300); color:var(--gray-700); background:#fff; }
+.dark .myat-tour-back { background:var(--gray-800); border-color:var(--gray-700); color:var(--gray-200); }
+.myat-tour-next { background:var(--myat-azure-dark); color:#fff; }
+.myat-tour-hint { margin-top:.625rem; font-size:.75rem; color:var(--gray-500); }
+
+/* Βοήθεια → Περιήγηση: the tours with Έναρξη, and the on/off switch. */
+.myat-tours { display:flex; flex-direction:column; gap:.625rem; margin:1rem 0 1.5rem; }
+.myat-tours-switch { display:flex; align-items:center; gap:.625rem; padding:.75rem 1rem; border-radius:.75rem; background:var(--myat-azure-soft); font-size:.9375rem; font-weight:600; color:var(--myat-navy); cursor:pointer; }
+.dark .myat-tours-switch { background:rgb(var(--myat-azure-rgb) / .12); color:#fff; }
+.myat-tours-item { display:flex; align-items:center; gap:1rem; padding:.875rem 1rem; border:1px solid var(--myat-line); border-radius:.75rem; background:#fff; }
+.dark .myat-tours-item { background:var(--gray-900); border-color:var(--gray-800); }
+.myat-tours-item div { flex:1; min-width:0; }
+.myat-tours-item p:first-child { font-weight:700; color:var(--gray-900); }
+.dark .myat-tours-item p:first-child { color:#fff; }
+.myat-tours-item p + p { font-size:.875rem; color:var(--gray-500); }
+.myat-tours-item a { flex:none; display:inline-flex; align-items:center; gap:.375rem; height:2.25rem; padding:0 1rem; border-radius:.625rem; background:var(--myat-navy); color:#fff; font-weight:700; font-size:.875rem; }
+.myat-tours-seen { font-size:.75rem; font-weight:600; color:#15803d; }

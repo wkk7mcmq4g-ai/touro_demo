@@ -5,7 +5,9 @@ use App\Http\Controllers\TransferFileController;
 use App\Http\Controllers\VoucherController;
 use App\Models\MyatTaskFile;
 use App\Support\Help;
+use App\Support\Walkthrough;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
@@ -81,6 +83,24 @@ Route::get('/help-content/{panel}/{slug}', function (string $panel, string $slug
 
     return response()->json(['title' => $article['title'], 'html' => Help::html($panel, $article)->toHtml(), 'url' => Help::url($panel, $slug)]);
 })->where(['panel' => 'admin|portal', 'slug' => '[a-z0-9-]+'])->middleware('web')->name('help.content');
+
+// Περιήγηση (Walkthrough): a tour seen / all tours off / on, from the runner.
+Route::post('/tour-state', function (Request $request) {
+    abort_unless(auth()->check(), 403);
+    $data = $request->validate(['action' => 'required|in:seen,off,on', 'key' => 'nullable|string|max:40']);
+    if ($data['action'] === 'on') {
+        Walkthrough::setOff(false);
+    } else {
+        if ($data['action'] === 'off') {
+            Walkthrough::setOff(true);
+        }
+        if (filled($data['key'] ?? null) && array_key_exists($data['key'], Walkthrough::tours())) {
+            Walkthrough::markSeen($data['key']);
+        }
+    }
+
+    return response()->noContent();
+})->middleware('web')->name('tour.state');
 
 // Daily dispatch vouchers (PDF of the PHPRunner v_transfers voucher pages).
 Route::get('/documents/vouchers/{page}/{transfer}', [VoucherController::class, 'show'])

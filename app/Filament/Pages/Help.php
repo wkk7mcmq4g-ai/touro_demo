@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Filament\Concerns\ShowsHelp;
+use App\Support\Walkthrough;
 use BackedEnum;
 use Filament\Pages\Page;
 use Filament\Support\Enums\Width;
@@ -38,5 +39,16 @@ class Help extends Page
     protected function helpPanel(): string
     {
         return 'admin';
+    }
+
+    /** Βοήθεια → Περιήγηση: the tours this user may take and whether they start by themselves. */
+    public function tours(): array
+    {
+        return ['list' => Walkthrough::available(), 'on' => ! Walkthrough::state()['off']];
+    }
+
+    public function setToursOn(bool $on): void
+    {
+        Walkthrough::setOff(! $on);
     }
 }

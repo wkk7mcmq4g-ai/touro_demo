@@ -5,15 +5,16 @@ namespace App\Providers;
 use App\Auth\PhpRunnerUserProvider;
 use App\Filament\Resources\Transfers\Pages\ListTransfers;
 use App\Listeners\LogAccess;
-use App\Support\ActivityLog;
-use App\Support\TransferCellEdit;
 use App\Navigation\PersonalNavigationManager;
+use App\Support\ActivityLog;
 use App\Support\ExcelFilters;
 use App\Support\Help;
 use App\Support\ImmersiveTables;
 use App\Support\SavedFilters;
 use App\Support\TableExports;
 use App\Support\TablePresets;
+use App\Support\TransferCellEdit;
+use App\Support\Walkthrough;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\DateTimePicker;
@@ -194,6 +195,9 @@ class AppServiceProvider extends ServiceProvider
             return view('filament.help.button', ['url' => route('help.content', ['panel' => $panel, 'slug' => $article['slug']])])->render();
         });
         FilamentView::registerRenderHook(PanelsRenderHook::BODY_END, fn (): string => auth()->check() ? view('filament.help.drawer')->render() : '');
+        // Περιήγηση: this screen's guided tour, on the first visit or when Βοήθεια asks for it (?tour=).
+        FilamentView::registerRenderHook(PanelsRenderHook::BODY_END, fn (): string => ($tour = Walkthrough::forRequest())
+            ? view('filament.tour.runner', ['tour' => $tour])->render() : '');
 
         // Wide tables that get Full screen + zoom (phones sideways, tablets, computers).
         ImmersiveTables::register();

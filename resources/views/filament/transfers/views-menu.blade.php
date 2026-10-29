@@ -2,7 +2,7 @@
 @php($active = $this->activeView())
 <x-filament::dropdown placement="bottom-end" width="xs">
     <x-slot name="trigger">
-        <button type="button" @class(['myat-quick-toggle', 'myat-date-menu', 'is-on' => $active !== null]) title="Έτοιμες προβολές">
+        <button type="button" data-tour="views" @class(['myat-quick-toggle', 'myat-date-menu', 'is-on' => $active !== null]) title="Έτοιμες προβολές">
             <x-filament::icon icon="heroicon-m-bolt" class="h-4 w-4" />
             <span>{{ $active !== null ? \App\Support\TransferViews::VIEWS[$active]['label'] : 'Προβολές' }}</span>
             <x-filament::icon icon="heroicon-m-chevron-down" class="h-4 w-4 opacity-60" />

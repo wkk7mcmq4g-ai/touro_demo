@@ -9,12 +9,12 @@ use App\Filament\Theme;
 use App\Http\Middleware\LinkPreview;
 use App\Http\Middleware\SendToHomePanel;
 use App\Http\Middleware\SyncTableLayouts;
+use App\Support\AppVersion;
 use Filament\Actions\Action;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Navigation\NavigationGroup;
-use App\Support\AppVersion;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Icons\Heroicon;
@@ -55,6 +55,7 @@ class AdminPanelProvider extends PanelProvider
             ->userMenuItems([
                 Action::make('myMenu')->label('Το μενού μου')->icon(Heroicon::OutlinedSquares2x2)->url(fn (): string => MyMenu::getUrl()),
                 Action::make('help')->label('Βοήθεια')->icon(Heroicon::OutlinedQuestionMarkCircle)->url(fn (): string => Help::getUrl()),
+                Action::make('tours')->label('Περιήγηση')->icon(Heroicon::OutlinedMap)->url(fn (): string => Help::getUrl(['topic' => 'tours'])),
                 // Which version is running (new number on every push).
                 Action::make('version')->label(fn (): string => AppVersion::label())->tooltip(fn (): ?string => AppVersion::details())->icon(Heroicon::OutlinedTag)->color('gray')->disabled()->sort(100),
             ])
