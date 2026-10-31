@@ -33,42 +33,51 @@ class PermissionsMatrixTest extends TestCase
     {
         $admin = $this->makeLegacyUser('Admin');
         $entry = $this->makeLegacyUser('Entry');
-        $before = Permissions::mask('Entry', 'transfers');
-        $this->assertStringContainsString('E', $before);
+        $file = config('permissions.Entry.transfers');
+        $this->assertSame('AEDSPI', $file);
 
         $this->actingAs($admin);
-        $page = Livewire::test(PermissionsMatrix::class, ['group' => 'Entry'])->assertOk()
-            ->assertSee('Δικαιώματα')->assertSee('Entry (office)');
-        $rows = collect($page->instance()->matrix()['rows'])->keyBy('name');
-        $this->assertContains('Transfers', $rows['transfers']['screens'], 'screen labels come from the code');
-        $this->assertSame($before, $rows['transfers']['mask']);
+        $page = Livewire::test(PermissionsMatrix::class)->assertOk()
+            ->assertSee('Entry (office)')->assertSee('Operations')->assertSee('Προβολή')->assertSee('Πλήρης')
+            ->assertDontSee('AEDSPI');
+        $rows = collect($page->instance()->sections())->flatMap(fn ($s) => $s['rows'])->keyBy('name');
+        $this->assertStringContainsString('Transfers', $rows['transfers']['label'], 'named after the menu');
+        $this->assertSame('full', $rows['transfers']['level']);
+        $this->assertSame('none', $rows['Dashboard']['level'] ?? $rows['dashboard']['level'] ?? 'none');
 
-        // Take "edit" off transfers for Entry, give it Dashboard view.
-        $masks = $rows->map(fn ($r) => $r['mask'])->all();
-        $masks['transfers'] = 'S';
-        $masks['Dashboard'] = 'sP';
-        $masks['not-a-screen'] = 'AEDSPI';
-        $page->call('save', $masks)->assertNotified('Αποθηκεύτηκε: 2 οθόνες για Entry (office)');
+        // Transfers → Προβολή, Users & roles → Πλήρης; unknown names are ignored.
+        $page->call('save', ['transfers' => 'view', 'MyAthensTransfersAPP_users' => 'full', 'not-a-screen' => 'full'])
+            ->assertNotified('Αποθηκεύτηκε: 2 οθόνες για Entry (office)');
 
         Permissions::flush();
         $this->assertFalse(Permissions::allows($entry, 'transfers', 'edit'));
         $this->assertTrue(Permissions::allows($entry, 'transfers', 'view'));
-        $this->assertSame('SP', Permissions::mask('Entry', 'Dashboard'));
-        $this->assertSame(['Entry' => ['Dashboard' => 'SP', 'transfers' => 'S']], Permissions::overrides(), 'only the differences are kept');
-        $this->assertSame($before, config('permissions.Entry.transfers'), 'the file itself is untouched');
+        $this->assertTrue(Permissions::allows($entry, 'transfers', 'export'));
+        $this->assertTrue(Permissions::allows($entry, 'MyAthensTransfersAPP_users', 'delete'));
+        $this->assertSame(['Entry' => ['MyAthensTransfersAPP_users' => 'AEDSPI', 'transfers' => 'SP']], Permissions::overrides(), 'only the differences are kept');
+        $this->assertSame($file, config('permissions.Entry.transfers'), 'the file itself is untouched');
 
-        // One row in Ιστορικό ενεργειών (when the table exists).
         if (DB::getSchemaBuilder()->hasTable('myat_activity_log')) {
             $this->assertSame(1, DB::table('myat_activity_log')->where('TableName', 'permissions')->where('RecordID', 'Entry')->count());
         }
 
-        // Back to PHPRunner: saving the file's masks removes the changes.
-        $masks['transfers'] = $before;
-        $masks['Dashboard'] = config('permissions.Entry.Dashboard', '');
-        Livewire::test(PermissionsMatrix::class, ['group' => 'Entry'])->call('save', $masks);
+        // Back as in PHPRunner.
+        Livewire::test(PermissionsMatrix::class)->call('save', ['transfers' => 'full', 'MyAthensTransfersAPP_users' => 'none']);
         Permissions::flush();
         $this->assertSame([], Permissions::overrides());
         $this->assertTrue(Permissions::allows($entry, 'transfers', 'edit'));
+    }
+
+    public function test_a_mask_that_is_not_one_of_the_steps_shows_as_custom_and_stays(): void
+    {
+        $this->actingAs($this->makeLegacyUser('Admin'));
+        Permissions::saveGroup('Entry', ['transfers' => 'AES'] + config('permissions.Entry'));
+        $page = Livewire::test(PermissionsMatrix::class);
+        $row = collect($page->instance()->sections())->flatMap(fn ($s) => $s['rows'])->firstWhere('name', 'transfers');
+        $this->assertSame('custom', $row['level']);
+        $page->call('save', ['transfers' => 'custom']);
+        Permissions::flush();
+        $this->assertSame('AES', Permissions::mask('Entry', 'transfers'));
     }
 
     public function test_only_admins(): void
