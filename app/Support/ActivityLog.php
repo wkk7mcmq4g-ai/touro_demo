@@ -109,6 +109,12 @@ class ActivityLog
         self::write('logout', '', '', null, $username);
     }
 
+    /** A change that isn't a row write of its own (e.g. Δικαιώματα, kept in the skipped settings table). */
+    public static function record(string $action, string $table, string $record, array $changes): void
+    {
+        self::write($action, $table, $record, $changes);
+    }
+
     /** The version written with each row: "134 (3f57501)". */
     public static function version(): string
     {

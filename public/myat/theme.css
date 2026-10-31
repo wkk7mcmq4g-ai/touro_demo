@@ -4146,3 +4146,56 @@ textarea.myat-cell-input { resize: vertical; min-height: 7rem; }
 .myat-tours-item p + p { font-size:.875rem; color:var(--gray-500); }
 .myat-tours-item a { flex:none; display:inline-flex; align-items:center; gap:.375rem; height:2.25rem; padding:0 1rem; border-radius:.625rem; background:var(--myat-navy); color:#fff; font-weight:700; font-size:.875rem; }
 .myat-tours-seen { font-size:.75rem; font-weight:600; color:#15803d; }
+
+/* Δικαιώματα (PermissionsMatrix): group tabs, filters, the A/E/D/S/P/I grid, save bar. */
+.myat-perm { display:flex; flex-direction:column; gap:.875rem; }
+.myat-perm-groups { display:flex; flex-wrap:wrap; gap:.375rem; }
+.myat-perm-groups button { height:2.25rem; padding:0 .875rem; border-radius:999px; border:1px solid var(--gray-300); background:#fff; font-size:.875rem; font-weight:600; color:var(--gray-700); }
+.myat-perm-groups button.is-on { background:var(--myat-navy); border-color:var(--myat-navy); color:#fff; }
+.myat-perm-groups button:disabled:not(.is-on) { opacity:.45; cursor:not-allowed; }
+.dark .myat-perm-groups button { background:var(--gray-900); border-color:var(--gray-700); color:var(--gray-200); }
+.dark .myat-perm-groups button.is-on { background:var(--myat-azure-dark); border-color:var(--myat-azure-dark); color:#fff; }
+.myat-perm-warn { padding:.625rem .875rem; border-radius:.75rem; background:#fff7ed; color:#9a3412; font-size:.875rem; font-weight:600; }
+.dark .myat-perm-warn { background:rgb(234 88 12 / .15); color:#fdba74; }
+.myat-perm-bar { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
+.myat-perm-bar .myat-today-search { max-width:22rem; }
+.myat-perm-seg { display:inline-flex; border:1px solid var(--gray-300); border-radius:999px; overflow:hidden; background:#fff; }
+.myat-perm-seg button { height:2.25rem; padding:0 .875rem; font-size:.8125rem; font-weight:600; color:var(--gray-600); }
+.myat-perm-seg button.is-on { background:var(--myat-azure-soft); color:var(--myat-azure-dark); }
+.dark .myat-perm-seg { background:var(--gray-900); border-color:var(--gray-700); }
+.dark .myat-perm-seg button { color:var(--gray-300); }
+.dark .myat-perm-seg button.is-on { background:rgb(var(--myat-azure-rgb) / .15); color:var(--myat-azure-light); }
+.myat-perm-link { font-size:.8125rem; font-weight:600; color:var(--myat-azure-dark); text-decoration:underline; text-underline-offset:2px; }
+.myat-perm-table { overflow-x:auto; border:1px solid var(--myat-line); border-radius:1rem; background:#fff; box-shadow:var(--myat-shadow); }
+.dark .myat-perm-table { background:var(--gray-900); border-color:var(--gray-800); }
+.myat-perm-table table { width:100%; border-collapse:collapse; font-size:.875rem; }
+.myat-perm-table thead th { position:sticky; top:0; z-index:1; background:var(--gray-50); padding:.5rem .75rem; text-align:left; font-size:.75rem; font-weight:700; color:var(--gray-600); border-bottom:1px solid var(--myat-line); }
+.dark .myat-perm-table thead th { background:var(--gray-800); color:var(--gray-300); border-color:var(--gray-700); }
+.myat-perm-table th.is-letter, .myat-perm-table td.is-letter { width:4.25rem; text-align:center; }
+.myat-perm-table th.is-letter span { display:block; font-size:.875rem; color:var(--myat-navy); }
+.dark .myat-perm-table th.is-letter span { color:#fff; }
+.myat-perm-table th.is-letter small { display:block; font-weight:500; font-size:.625rem; line-height:1.1; color:var(--gray-500); }
+.myat-perm-table td { padding:.4rem .75rem; border-bottom:1px solid var(--myat-line); vertical-align:middle; }
+.dark .myat-perm-table td { border-color:var(--gray-800); }
+.myat-perm-table td.is-letter input { width:1.125rem; height:1.125rem; border-radius:.3rem; accent-color:var(--myat-azure-dark); cursor:pointer; }
+.myat-perm-name p { font-weight:600; color:var(--gray-900); }
+.dark .myat-perm-name p { color:var(--gray-100); }
+.myat-perm-name small { display:block; font-size:.75rem; color:var(--gray-500); }
+.myat-perm-table tr.is-off .myat-perm-name p { color:var(--gray-400); font-weight:500; }
+.myat-perm-table tr.is-custom td:first-child { box-shadow:inset 3px 0 0 var(--myat-azure); }
+.myat-perm-table tr.is-dirty { background:rgb(var(--myat-azure-rgb) / .07); }
+.myat-perm-reset { width:7rem; text-align:right; }
+.myat-perm-reset button { font-size:.75rem; font-weight:700; color:var(--gray-500); padding:.25rem .5rem; border-radius:.5rem; border:1px solid var(--gray-300); }
+.dark .myat-perm-reset button { border-color:var(--gray-700); color:var(--gray-300); }
+.myat-perm-save { position:sticky; bottom:1rem; z-index:5; align-self:center; display:flex; align-items:center; gap:.75rem; padding:.625rem .75rem .625rem 1.125rem; border-radius:999px; background:var(--myat-navy); color:#fff; box-shadow:0 12px 32px -8px rgb(0 0 0 / .35); font-size:.875rem; }
+.myat-perm-undo { height:2.25rem; padding:0 .875rem; border-radius:999px; color:#fff; font-weight:600; border:1px solid rgb(255 255 255 / .3); }
+.myat-perm-ok { height:2.25rem; padding:0 1.125rem; border-radius:999px; background:var(--myat-azure); color:#fff; font-weight:700; }
+@media (max-width: 640px) {
+    .myat-perm-table th.is-letter small { display:none; }
+    .myat-perm-table th.is-letter, .myat-perm-table td.is-letter { width:2.25rem; padding-left:.125rem; padding-right:.125rem; }
+    .myat-perm-table td, .myat-perm-table thead th { padding-left:.5rem; padding-right:.5rem; }
+    .myat-perm-name { min-width:8.5rem; }
+    .myat-perm-name p { font-size:.8125rem; }
+    .myat-perm-reset { width:auto; }
+    .myat-perm-save { bottom:.75rem; padding-left:.875rem; gap:.5rem; }
+}

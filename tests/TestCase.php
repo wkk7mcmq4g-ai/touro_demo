@@ -3,10 +3,11 @@
 namespace Tests;
 
 use App\Models\User;
+use App\Support\ActivityLog;
 use App\Support\Lookups;
+use App\Support\Permissions;
 use App\Support\Portal;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
-use App\Support\ActivityLog;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 
@@ -41,6 +42,7 @@ abstract class TestCase extends BaseTestCase
 
         // The activity log remembers whether its table exists; ask again in the fresh database.
         ActivityLog::reset();
+        Permissions::flush();
     }
 
     protected function tearDown(): void
