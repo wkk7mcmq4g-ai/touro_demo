@@ -82,6 +82,16 @@
         const r = th.getBoundingClientRect();
         return e.clientX >= r.right - EDGE && e.clientX <= r.right + 2 ? th : null;
     };
+    // Our own resize cursor (dark arrows with a white outline): the system's col-resize cursor can
+    // come out white and vanish on the light header row. A blue line also marks the edge.
+    const RESIZE = 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M12 4v16"/><path d="M8 12H2m0 0l3-3m-3 3l3 3"/><path d="M16 12h6m0 0l-3-3m3 3l-3 3"/></g><g stroke="#08345a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M12 4v16"/><path d="M8 12H2m0 0l3-3m-3 3l3 3"/><path d="M16 12h6m0 0l-3-3m3 3l-3 3"/></g></svg>') + '") 12 12, col-resize';
+    let edgeTh = null;
+    const markEdge = (th) => {
+        if (edgeTh === th) return;
+        edgeTh?.classList.remove('myat-col-edge');
+        edgeTh = th;
+        th?.classList.add('myat-col-edge');
+    };
     let drag = null, swallow = false;
     const saveWidths = (c) => wire(c)?.call('saveColumnWidths', T.widths[nameOf(c)] || {});
 
@@ -92,14 +102,16 @@
             return;
         }
         const th = e.target.closest?.('.fi-ta-table th.fi-ta-header-cell');
-        if (th) th.style.cursor = edgeHeader(e) ? 'col-resize' : '';
+        const edge = th ? edgeHeader(e) : null;
+        if (th) th.style.cursor = edge ? RESIZE : '';
+        markEdge(edge);
     });
     document.addEventListener('mousedown', (e) => {
         const th = e.button === 0 && edgeHeader(e);
         if (! th) return;
         e.preventDefault(); e.stopPropagation();
         drag = { c: comp(th), name: nameOf(comp(th)), key: keyOf(th), x: e.clientX, width: th.getBoundingClientRect().width };
-        document.body.style.cursor = 'col-resize';
+        document.body.style.cursor = RESIZE;
         document.body.style.userSelect = 'none';
     }, true);
     document.addEventListener('mouseup', () => {
