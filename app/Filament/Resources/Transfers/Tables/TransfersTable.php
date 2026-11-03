@@ -8,6 +8,7 @@ use App\Filament\Resources\Transfers\TransferResource;
 use App\Models\Transfer;
 use App\Support\FilterValues;
 use App\Support\Lookups;
+use App\Support\TextLimits;
 use App\Support\TransferCellEdit;
 use App\Support\TransferViews;
 use Filament\Actions\BulkActionGroup;
@@ -169,12 +170,15 @@ class TransfersTable
             ->toggleable()
             ->when($total, fn (TextColumn $column) => $column->summarize(Sum::make()->money('EUR', locale: 'el')->label('')));
 
+        // Long text: cut after the user's number of characters («Μήκος κειμένου», TextLimits), the
+        // whole text in the tooltip; 0 = the whole text on several lines.
         $text = fn (string $name, string $label, int $limit = 0): TextColumn => TextColumn::make($name)
             ->label($label)
             ->toggleable()
             ->when($limit > 0, fn (TextColumn $column) => $column
-                ->limit($limit)
-                ->tooltip(fn ($state): ?string => mb_strlen((string) $state) > $limit ? (string) $state : null));
+                ->limit(fn (): ?int => TextLimits::for($name) ?: null)
+                ->wrap(fn (): bool => TextLimits::for($name) === 0)
+                ->tooltip(fn ($state): ?string => ($max = TextLimits::for($name)) > 0 && mb_strlen((string) $state) > $max ? (string) $state : null));
 
         // PHPRunner painted these cells in the option's colour (TransferCellColors), so plain text here.
         $dot = fn (string $name, string $label, string $option): TextColumn => TextColumn::make($name)

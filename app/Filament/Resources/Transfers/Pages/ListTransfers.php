@@ -10,28 +10,31 @@ use App\Filament\Resources\Transfers\Tables\TransfersTable;
 use App\Filament\Resources\Transfers\TransferResource;
 use App\Filament\Resources\Transfers\Widgets\TransferTotals;
 use App\Models\Transfer;
-use App\Support\Lookups;
-use App\Support\TransferViews;
 use App\Support\PhpRunnerLayouts;
+use App\Support\TextLimits;
+use App\Support\TransferViews;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Concerns\ExposesTableToWidgets;
 use Filament\Resources\Pages\ListRecords;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Once;
 use Livewire\Attributes\Session;
 
 class ListTransfers extends ListRecords
 {
-    use EditsTransferCells;
     use CopiesPhpRunnerLayout;
+    use EditsTransferCells;
     use ExposesTableToWidgets;
     use PinsFlagsColumn;
 
@@ -153,6 +156,34 @@ class ListTransfers extends ListRecords
                 ->color('gray')
                 ->tooltip('Drag the edge of a column title to resize it; double-click the edge to reset that column.')
                 ->alpineClickHandler('window.myatResetColumnWidths?.()'),
+            // How many characters the long text columns show, per user (TextLimits).
+            Action::make('textLimits')
+                ->label('Μήκος κειμένου')
+                ->icon(Heroicon::OutlinedBars3BottomLeft)
+                ->color('gray')
+                ->modalHeading('Μήκος κειμένου στις στήλες')
+                ->modalDescription('Πόσοι χαρακτήρες φαίνονται σε κάθε στήλη· το υπόλοιπο φαίνεται με το ποντίκι πάνω στο κελί. 0 = όλο το κείμενο, σε πολλές γραμμές. Ισχύει μόνο για εσάς.')
+                ->modalWidth(Width::Large)
+                ->fillForm(fn (): array => TextLimits::all())
+                ->schema(fn (): array => [Grid::make(2)->schema(array_map(
+                    fn (string $column, array $c): TextInput => TextInput::make($column)->label($c[0])->numeric()->integer()
+                        ->minValue(0)->maxValue(TextLimits::MAX)->required()->suffix('χαρ.')->placeholder((string) $c[1]),
+                    array_keys(TextLimits::COLUMNS), TextLimits::COLUMNS,
+                ))])
+                ->extraModalFooterActions([
+                    Action::make('textLimitsDefault')->label('Προεπιλογές')->color('gray')
+                        ->action(function (): void {
+                            TextLimits::save([]);
+                            Once::flush();
+                            $this->redirect(static::getUrl(['tab' => $this->activeTab]));
+                        }),
+                ])
+                ->modalSubmitActionLabel('Αποθήκευση')
+                ->action(function (array $data): void {
+                    TextLimits::save($data);
+                    Once::flush();
+                    Notification::make()->success()->title('Αποθηκεύτηκε το μήκος κειμένου')->send();
+                }),
             ActionGroup::make([
                 Action::make('phprunnerLayout')
                     ->label('Τις δικές μου στήλες')

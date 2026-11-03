@@ -451,6 +451,28 @@ class TransfersTest extends TestCase
         $this->assertSame(['Maria', 'Child seat'], [$copy->LeadName, $copy->Notes]);
     }
 
+    public function test_text_columns_show_as_many_characters_as_the_user_chose(): void
+    {
+        $user = $this->makeLegacyUser('Entry');
+        $this->actingAs($user);
+
+        $this->assertSame(25, \App\Support\TextLimits::for('To'));
+        $column = fn () => Livewire::test(ListTransfers::class)->instance()->getTable()->getColumn('To');
+        $this->assertSame([25, false], [$column()->getCharacterLimit(), $column()->canWrap()]);
+
+        Livewire::test(ListTransfers::class)
+            ->callAction('textLimits', data: array_merge(\App\Support\TextLimits::all(), ['To' => 0, 'From' => 10]))
+            ->assertHasNoActionErrors()->assertNotified('Αποθηκεύτηκε το μήκος κειμένου');
+        \Illuminate\Support\Once::flush();
+        $this->assertSame(['From' => 10, 'To' => 0], \App\Support\UserSetting::get(\App\Support\TextLimits::SETTING), 'only changes from the defaults are kept');
+        $this->assertSame([null, true], [$column()->getCharacterLimit(), $column()->canWrap()], '0 = the whole text');
+        $this->assertSame(10, Livewire::test(ListTransfers::class)->instance()->getTable()->getColumn('From')->getCharacterLimit());
+
+        \App\Support\TextLimits::save([]);
+        \Illuminate\Support\Once::flush();
+        $this->assertSame(25, \App\Support\TextLimits::for('To'));
+    }
+
     public function test_return_trip_in_one_step(): void
     {
         $this->actingAs($this->makeLegacyUser('Entry'));
