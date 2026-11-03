@@ -14,7 +14,8 @@ use App\Support\Lookups;
  *   - TransferType, CarTypeID, TicketsRequested, AssistantStatus: their optionvalues colour;
  *   - TobeInvoiced empty: OrangeRed;
  *   - voucher start/end date and time: light green when set, OrangeRed when missing; a missing value is
- *     shown from its calculated column (Voucher_*_Calc) in brighter green, as PHPRunner filled it in;
+ *     shown from its calculated column (Voucher_*_Calc), also light green (George, 2026-11-03: one
+ *     colour; PHPRunner marked the calculated ones brighter);
  *   - Platform "Ναι" with PlatformPrice 0, From/To empty, and any text starting with "TBD": OrangeRed,
  *     and then the TransferID turns yellow;
  *   - Assistant starting with "TBA": OrangeRed.
@@ -26,8 +27,6 @@ class TransferCellColors
 
     public const SET = '#E2EFDA';
 
-    public const CALCULATED = '#90EE90';
-
     public const ISSUE_ID = '#FFFF00';
 
     /** Text that starts with TBD in these columns marks the row as having an issue. */
@@ -35,12 +34,12 @@ class TransferCellColors
 
     private const OPTION_COLOURS = ['TransferType' => 'TransferType', 'CarTypeID' => 'CarType', 'TicketsRequested' => 'TicketsRequested', 'AssistantStatus' => 'AssistantStatus'];
 
-    /** Voucher column => its calculated column, and whether PHPRunner marked the calculated value green. */
+    /** Voucher column => its calculated column (shown when the field itself is empty). */
     public const VOUCHER = [
-        'Voucher_StartDt' => ['Voucher_Start_Date_Calc', true],
-        'Voucher_StartTime' => ['Voucher_Start_StartTime_Calc', true],
-        'Voucher_EndDt' => ['Voucher_End_Date_Calc', true],
-        'Voucher_EndTime' => ['Voucher_End_Time_Calc', false],
+        'Voucher_StartDt' => ['Voucher_Start_Date_Calc'],
+        'Voucher_StartTime' => ['Voucher_Start_StartTime_Calc'],
+        'Voucher_EndDt' => ['Voucher_End_Date_Calc'],
+        'Voucher_EndTime' => ['Voucher_End_Time_Calc'],
     ];
 
     /** The value to show: a voucher field falls back to its calculated value, as PHPRunner did. */
@@ -71,13 +70,9 @@ class TransferCellColors
         }
 
         if (isset(self::VOUCHER[$column])) {
-            [$calculated, $markCalculated] = self::VOUCHER[$column];
+            [$calculated] = self::VOUCHER[$column];
 
-            return match (true) {
-                filled($record->getAttribute($column)) => self::SET,
-                filled($record->getAttribute($calculated)) => $markCalculated ? self::CALCULATED : self::SET,
-                default => self::ALERT,
-            };
+            return filled($record->getAttribute($column)) || filled($record->getAttribute($calculated)) ? self::SET : self::ALERT;
         }
 
         return match ($column) {

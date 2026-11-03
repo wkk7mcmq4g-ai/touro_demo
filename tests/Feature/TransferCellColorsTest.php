@@ -53,7 +53,7 @@ class TransferCellColorsTest extends TestCase
     {
         $calculated = $this->row(['Voucher_StartDt' => null, 'Voucher_Start_Date_Calc' => '2026-10-23']);
         $this->assertSame('2026-10-23', Carbon::parse(C::voucherValue($calculated, 'Voucher_StartDt'))->toDateString());
-        $this->assertSame(C::CALCULATED, C::background($calculated, 'Voucher_StartDt'));
+        $this->assertSame(C::SET, C::background($calculated, 'Voucher_StartDt'), 'a calculated value is light green too');
         $this->assertSame(C::SET, C::background($this->row(['Voucher_StartDt' => '2026-10-23']), 'Voucher_StartDt'));
         $this->assertSame(C::ALERT, C::background($this->row([]), 'Voucher_EndTime'));
     }
