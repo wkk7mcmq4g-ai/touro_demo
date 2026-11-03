@@ -11,6 +11,7 @@ use App\Support\Tasks;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Once;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -251,8 +252,23 @@ class TasksTest extends TestCase
         $this->assertSame([$project->ID, 'todo', 'high', $driver->username], [$new->ProjectID, $new->Status, $new->Priority, $new->CreatedBy]);
         $this->assertSame([$driver->username], $new->assigneeUsernames());
 
-        $titles = array_column(Livewire::test(\App\Filament\Portal\Pages\MyTasks::class)->instance()->cards()['open'], 'title');
+        // Start page: their projects as cards, and below only the tasks given to them.
+        $start = Livewire::test(\App\Filament\Portal\Pages\MyTasks::class)->assertSee('Οχήματα')->assertSee('Ανατεθειμένες σε εσάς');
+        $this->assertSame([$project->ID], array_column($start->instance()->projectCards(), 'id'));
+        $this->assertSame(['Λάστιχο στο VITO'], array_column($start->instance()->cards()['open'], 'title'));
+        // In the project: all its tasks, not other projects'.
+        $titles = array_column(Livewire::withQueryParams(['project' => $project->ID])->test(\App\Filament\Portal\Pages\MyTasks::class)
+            ->assertSee('Όλα τα έργα')->instance()->cards()['open'], 'title');
         $this->assertEqualsCanonicalizing(['Λάστιχο στο VITO', 'Πλύσιμο'], $titles, 'all tasks of their project, not other projects');
+        $this->assertSame('1', \App\Filament\Portal\Pages\MyTasks::getNavigationBadge(), 'badge = open tasks given to them');
+
+        // A new task can go to someone else.
+        $office = $this->makeLegacyUser('Entry', ['fullname' => 'Maria Office']);
+        Once::flush(); // the people list is read once per request
+        Livewire::withQueryParams(['project' => $project->ID])->test(\App\Filament\Portal\Pages\MyTasks::class)
+            ->callAction('newTask', data: ['project' => $project->ID, 'title' => 'Παραγγελία λαδιών', 'priority' => 'medium', 'assignees' => [$office->username]])
+            ->assertHasNoActionErrors();
+        $this->assertSame([$office->username], MyatTask::query()->where('Title', 'Παραγγελία λαδιών')->firstOrFail()->assigneeUsernames());
 
         // Full rights in their project: change the title of a task not given to them.
         Livewire::test(\App\Filament\Portal\Pages\MyTasks::class)->set('openTask', $teamTask->ID)->call('saveField', 'Title', 'Πλύσιμο οχημάτων');

@@ -48,14 +48,20 @@ class MyTasks extends Page
     #[Url(as: 'task')]
     public ?int $openTask = null;
 
+    /** The project being looked at (one of the driver's), or null for the start page. */
+    #[Url]
+    public ?int $project = null;
+
     public static function canAccess(): bool
     {
         return Tasks::isDriver() && Tasks::tablesExist();
     }
 
+    /** Open tasks given to the driver (what they have to do), not everything in their projects. */
     public static function getNavigationBadge(): ?string
     {
-        $n = (new static)->taskScope()->where('Status', '<>', 'done')->count();
+        $n = (new static)->taskScope()->where('Status', '<>', 'done')->whereExists(fn ($q) => $q->from('myat_task_assignees')
+            ->whereColumn('TaskID', 'myat_tasks.ID')->where('Username', (string) auth()->user()?->username))->count();
 
         return $n ? (string) $n : null;
     }
@@ -67,9 +73,45 @@ class MyTasks extends Page
 
     public function mount(): void
     {
+        if ($this->project && ! isset($this->myProjects()[$this->project])) {
+            $this->project = null;
+        }
         if ($this->openTask && ! $this->taskScope()->whereKey($this->openTask)->exists()) {
             $this->openTask = null;
         }
+    }
+
+    public function getTitle(): string
+    {
+        return $this->project ? ($this->myProjects()[$this->project] ?? 'Εργασίες') : (static::$title ?? 'Εργασίες');
+    }
+
+    /**
+     * The driver's projects as cards (start page): open tasks, how many are theirs, progress.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function projectCards(): array
+    {
+        $ids = array_keys($this->myProjects());
+        if ($ids === []) {
+            return [];
+        }
+        $me = (string) auth()->user()?->username;
+        $stats = DB::table('myat_tasks')->whereIn('ProjectID', $ids)
+            ->selectRaw("ProjectID, COUNT(*) AS total, SUM(Status = 'done') AS done, SUM(Status <> 'done' AND DueDate < CURDATE()) AS overdue")
+            ->selectRaw("SUM(Status <> 'done' AND EXISTS (SELECT 1 FROM myat_task_assignees a WHERE a.TaskID = myat_tasks.ID AND a.Username = ?)) AS mine", [$me])
+            ->groupBy('ProjectID')->get()->keyBy('ProjectID');
+
+        return MyatProject::query()->whereIn('ID', $ids)->orderBy('Sort')->orderBy('Name')->get()->map(function (MyatProject $p) use ($stats): array {
+            $s = $stats[$p->ID] ?? null;
+            $total = (int) ($s->total ?? 0);
+            $done = (int) ($s->done ?? 0);
+
+            return ['id' => $p->ID, 'name' => $p->Name, 'emoji' => $p->Emoji, 'color' => $p->Color ?: '#0096ff', 'description' => (string) $p->Description,
+                'total' => $total, 'open' => $total - $done, 'done' => $done, 'overdue' => (int) ($s->overdue ?? 0), 'mine' => (int) ($s->mine ?? 0),
+                'pct' => $total ? (int) round($done / $total * 100) : 0, 'url' => static::getUrl(['project' => $p->ID])];
+        })->all();
     }
 
     /** Tasks given to this driver, and all tasks of their projects; in projects that aren't archived. */
@@ -109,11 +151,15 @@ class MyTasks extends Page
                 ->modalSubmitActionLabel('Δημιουργία')
                 ->schema(fn (): array => [
                     Select::make('project')->label('Έργο')->options($this->myProjects())->required()
-                        ->default(count($this->myProjects()) === 1 ? array_key_first($this->myProjects()) : null),
+                        ->default($this->project ?? (count($this->myProjects()) === 1 ? array_key_first($this->myProjects()) : null)),
                     TextInput::make('title')->label('Τίτλος')->required()->maxLength(250)->placeholder('π.χ. Λάστιχο στο VITO 2022'),
                     Textarea::make('description')->label('Περιγραφή')->rows(3)->maxLength(20000),
                     Select::make('priority')->label('Προτεραιότητα')->options(array_map(fn (array $p): string => $p[0], Tasks::PRIORITIES))->default('medium')->required(),
                     DatePicker::make('due')->label('Προθεσμία'),
+                    Select::make('assignees')->label('Υπεύθυνοι')->multiple()->searchable()
+                        ->options(fn (): array => Tasks::peopleByGroup())
+                        ->default([(string) auth()->user()->username])
+                        ->helperText('Σε ποιον ανατίθεται: εσάς, άλλον οδηγό ή κάποιον από το γραφείο.'),
                 ])
                 ->action(function (array $data): void {
                     $project = (int) $data['project'];
@@ -123,7 +169,9 @@ class MyTasks extends Page
                         'Status' => 'todo', 'Priority' => isset(Tasks::PRIORITIES[$data['priority'] ?? '']) ? $data['priority'] : 'medium',
                         'DueDate' => $data['due'] ?: null, 'Sort' => Tasks::nextSort($project, 'todo'), 'CreatedBy' => (string) auth()->user()->username,
                     ]);
-                    DB::table('myat_task_assignees')->insert(['TaskID' => $task->ID, 'Username' => (string) auth()->user()->username]);
+                    $people = array_keys(Tasks::people());
+                    $assignees = array_values(array_intersect(array_unique(array_map('strval', (array) ($data['assignees'] ?? []))), $people));
+                    DB::table('myat_task_assignees')->insert(array_map(fn (string $u): array => ['TaskID' => $task->ID, 'Username' => $u], $assignees));
                     $this->openTask = $task->ID;
                     Notification::make()->title('Η εργασία δημιουργήθηκε')->success()->send();
                 }),
@@ -134,7 +182,14 @@ class MyTasks extends Page
     public function cards(): array
     {
         $today = Carbon::today();
-        $query = fn () => $this->taskScope()->with('project:ID,Name,Emoji,Color')
+        // In a project: its tasks. Start page of a driver with projects: only the tasks given to them
+        // (the projects are shown as cards above). Otherwise: everything in scope (given to them).
+        $mineOnly = ! $this->project && $this->myProjects() !== [];
+        $query = fn () => $this->taskScope()
+            ->when($this->project, fn (Builder $q) => $q->where('myat_tasks.ProjectID', $this->project))
+            ->when($mineOnly, fn (Builder $q) => $q->whereExists(fn ($e) => $e->from('myat_task_assignees')
+                ->whereColumn('TaskID', 'myat_tasks.ID')->where('Username', (string) auth()->user()?->username)))
+            ->with('project:ID,Name,Emoji,Color')
             ->select('myat_tasks.*')
             ->selectSub(fn ($q) => $q->from('myat_task_subtasks')->selectRaw('COUNT(*)')->whereColumn('TaskID', 'myat_tasks.ID'), 'sub_total')
             ->selectSub(fn ($q) => $q->from('myat_task_subtasks')->selectRaw('COALESCE(SUM(Done), 0)')->whereColumn('TaskID', 'myat_tasks.ID'), 'sub_done')

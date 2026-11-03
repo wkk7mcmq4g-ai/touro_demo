@@ -7,6 +7,7 @@
     use App\Support\Tasks;
     $cards = $this->cards();
     $panel = $this->panel();
+    $projects = $project ? [] : $this->projectCards();
     $dayLabel = fn ($t) => match (true) {
         ! $t['due'] => null,
         $t['today'] => 'Σήμερα',
@@ -15,11 +16,37 @@
     };
 @endphp
 <x-filament-panels::page>
+    @if ($project)
+        <a href="{{ $this::getUrl() }}" class="myat-tk-back"><x-filament::icon icon="heroicon-m-arrow-left" /> Όλα τα έργα</a>
+    @elseif ($projects !== [])
+        {{-- The driver's projects: tap one to see all its tasks. --}}
+        <div class="myat-tk-projects is-portal">
+            @foreach ($projects as $p)
+                <a href="{{ $p['url'] }}" class="myat-tk-project" style="--project: {{ $p['color'] }}" wire:key="pp-{{ $p['id'] }}">
+                    <div class="myat-tk-project-top">
+                        <span class="myat-tk-project-emoji">{{ $p['emoji'] ?: mb_substr($p['name'], 0, 1) }}</span>
+                        <div class="myat-tk-project-title">
+                            <span class="myat-tk-project-name">{{ $p['name'] }}</span>
+                            <span class="myat-tk-project-meta">{{ $p['open'] }} ανοιχτές@if ($p['mine']) · {{ $p['mine'] }} δικές σας@endif</span>
+                        </div>
+                        <x-filament::icon icon="heroicon-m-chevron-right" class="myat-tk-project-go" />
+                    </div>
+                    <div class="myat-tk-progress" title="{{ $p['done'] }}/{{ $p['total'] }} ολοκληρωμένες"><span style="width: {{ $p['pct'] }}%"></span></div>
+                    <div class="myat-tk-project-foot">
+                        <span>{{ $p['pct'] }}% ολοκληρωμένο</span>
+                        @if ($p['overdue'])<span class="myat-tk-overdue">{{ $p['overdue'] }} εκπρόθεσμες</span>@endif
+                    </div>
+                </a>
+            @endforeach
+        </div>
+        <h2 class="myat-tk-section-h">Ανατεθειμένες σε εσάς</h2>
+    @endif
+
     @if ($cards['open'] === [])
         <div class="myat-tk-empty">
             <x-filament::icon icon="heroicon-o-check-badge" class="myat-tk-empty-icon" />
             <p class="myat-tk-empty-title">Καμία ανοιχτή εργασία</p>
-            <p>Όταν το γραφείο σας αναθέσει κάτι, θα εμφανιστεί εδώ.</p>
+            <p>{{ $project ? 'Πατήστε «Νέα εργασία» για να προσθέσετε.' : 'Όταν σας αναθέσουν κάτι, θα εμφανιστεί εδώ.' }}</p>
         </div>
     @else
         <div class="myat-tk-jobs">
