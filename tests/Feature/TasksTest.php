@@ -17,7 +17,7 @@ use Tests\TestCase;
 /** Εργασίες: projects, Kanban, the task panel and "Οι εργασίες μου". */
 class TasksTest extends TestCase
 {
-    private const TABLES = ['myat_projects', 'myat_tasks', 'myat_task_assignees', 'myat_task_subtasks', 'myat_task_comments', 'myat_task_files'];
+    private const TABLES = ['myat_projects', 'myat_tasks', 'myat_task_assignees', 'myat_task_subtasks', 'myat_task_comments', 'myat_task_files', 'myat_project_members'];
 
     protected function setUp(): void
     {
@@ -123,6 +123,7 @@ class TasksTest extends TestCase
         $user = $this->makeLegacyUser('Entry');
         $this->actingAs($user);
         $p = MyatProject::query()->create(['Name' => 'Οχήματα', 'Emoji' => '🚌']);
+        DB::table('myat_project_members')->insert(['ProjectID' => $p->ID, 'Username' => $user->username]);
         $task = MyatTask::query()->create(['ProjectID' => $p->ID, 'Title' => 't']);
         $file = DB::table('myat_task_files')->insertGetId(['TaskID' => $task->ID, 'Flnm' => 'a.pdf', 'Attachment' => '%PDF-1.4 test', 'Mime' => 'application/pdf']);
 
@@ -189,5 +190,75 @@ class TasksTest extends TestCase
         // the office isn't a driver: no portal tasks page
         $this->actingAs($admin);
         $this->assertFalse(\App\Filament\Portal\Pages\MyTasks::canAccess());
+    }
+
+    public function test_project_members_see_and_work_the_project_others_only_their_tasks(): void
+    {
+        $admin = $this->makeLegacyUser('Admin');
+        $member = $this->makeLegacyUser('Entry', ['fullname' => 'Member Office']);
+        $other = $this->makeLegacyUser('Entry', ['fullname' => 'Other Office']);
+        $driver = $this->makeLegacyUser('Drivers', ['fullname' => 'Nikos Driver']);
+        $project = MyatProject::query()->create(['Name' => 'Συντήρηση', 'Emoji' => '🔧']);
+        $hidden = MyatProject::query()->create(['Name' => 'Λογιστήριο']);
+
+        // Admin sets the members in the project settings.
+        $this->actingAs($admin);
+        Livewire::test(ProjectBoard::class, ['project' => $project->ID])
+            ->callAction('edit', data: ['Name' => 'Συντήρηση', 'Emoji' => '🔧', 'Color' => '#0096ff', 'members' => [$member->username, $driver->username]])
+            ->assertHasNoActionErrors();
+        $this->assertEqualsCanonicalizing([$member->username, $driver->username], Tasks::members($project->ID));
+        $this->assertCount(2, Livewire::test(Projects::class)->instance()->projects()['active'], 'Admins see every project');
+
+        // A member sees the project (not the other one) and adds tasks.
+        $this->actingAs($member);
+        $this->assertSame(['Συντήρηση'], array_column(Livewire::test(Projects::class)->instance()->projects()['active'], 'name'));
+        Livewire::test(ProjectBoard::class, ['project' => $project->ID])->call('createTask', 'todo', 'Αλλαγή λαδιών');
+        $oil = MyatTask::query()->where('Title', 'Αλλαγή λαδιών')->firstOrFail();
+        Livewire::test(ProjectBoard::class, ['project' => $hidden->ID])->assertForbidden();
+
+        // Not a member: no project, no board, unless a task was given to them; then only that task, limited.
+        $this->actingAs($other);
+        $this->assertSame([], Livewire::test(Projects::class)->instance()->projects()['active']);
+        Livewire::test(ProjectBoard::class, ['project' => $project->ID])->assertForbidden();
+        DB::table('myat_task_assignees')->insert(['TaskID' => $oil->ID, 'Username' => $other->username]);
+        $second = MyatTask::query()->create(['ProjectID' => $project->ID, 'Title' => 'Not for you']);
+        $board = Livewire::test(ProjectBoard::class, ['project' => $project->ID])->assertOk();
+        $this->assertSame([$oil->ID], array_column($board->instance()->tasks(), 'id'));
+        $board->call('open', $second->ID)->assertNotFound();
+        Livewire::test(ProjectBoard::class, ['project' => $project->ID])->call('createTask', 'todo', 'Nope')->assertForbidden();
+        Livewire::test(ProjectBoard::class, ['project' => $project->ID])->set('openTask', $oil->ID)->call('saveField', 'Title', 'Changed')->assertForbidden();
+        Livewire::test(ProjectBoard::class, ['project' => $project->ID])->set('openTask', $oil->ID)->call('saveField', 'Status', 'doing');
+        $this->assertSame(['Αλλαγή λαδιών', 'doing'], [$oil->fresh()->Title, $oil->fresh()->Status]);
+    }
+
+    public function test_a_driver_member_adds_and_works_tasks_from_the_portal(): void
+    {
+        $driver = $this->makeLegacyUser('Drivers', ['fullname' => 'Nikos Driver']);
+        $project = MyatProject::query()->create(['Name' => 'Οχήματα', 'Emoji' => '🚐']);
+        $other = MyatProject::query()->create(['Name' => 'Γραφείο']);
+        $officeTask = MyatTask::query()->create(['ProjectID' => $other->ID, 'Title' => 'Office only']);
+        $teamTask = MyatTask::query()->create(['ProjectID' => $project->ID, 'Title' => 'Πλύσιμο']);
+        $this->actingAs($driver);
+
+        // Not a member yet: no «Νέα εργασία», nothing to see.
+        Livewire::test(\App\Filament\Portal\Pages\MyTasks::class)->assertActionHidden('newTask');
+
+        DB::table('myat_project_members')->insert(['ProjectID' => $project->ID, 'Username' => $driver->username]);
+        $page = Livewire::test(\App\Filament\Portal\Pages\MyTasks::class)->assertActionVisible('newTask')
+            ->callAction('newTask', data: ['project' => $project->ID, 'title' => 'Λάστιχο στο VITO', 'description' => 'Πίσω δεξιά', 'priority' => 'high', 'due' => null])
+            ->assertHasNoActionErrors();
+        $new = MyatTask::query()->where('Title', 'Λάστιχο στο VITO')->firstOrFail();
+        $this->assertSame([$project->ID, 'todo', 'high', $driver->username], [$new->ProjectID, $new->Status, $new->Priority, $new->CreatedBy]);
+        $this->assertSame([$driver->username], $new->assigneeUsernames());
+
+        $titles = array_column(Livewire::test(\App\Filament\Portal\Pages\MyTasks::class)->instance()->cards()['open'], 'title');
+        $this->assertEqualsCanonicalizing(['Λάστιχο στο VITO', 'Πλύσιμο'], $titles, 'all tasks of their project, not other projects');
+
+        // Full rights in their project: change the title of a task not given to them.
+        Livewire::test(\App\Filament\Portal\Pages\MyTasks::class)->set('openTask', $teamTask->ID)->call('saveField', 'Title', 'Πλύσιμο οχημάτων');
+        $this->assertSame('Πλύσιμο οχημάτων', $teamTask->fresh()->Title);
+        Livewire::test(\App\Filament\Portal\Pages\MyTasks::class)->call('open', $officeTask->ID)->assertNotFound();
+        Livewire::test(\App\Filament\Portal\Pages\MyTasks::class)->callAction('newTask', data: ['project' => $other->ID, 'title' => 'x', 'priority' => 'medium'])
+            ->assertHasActionErrors(['project']);
     }
 }

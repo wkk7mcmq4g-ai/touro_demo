@@ -72,6 +72,7 @@
                         Livewire.hook('morphed', ({ component }) => { if (component.id === $wire.$id) this.$nextTick(() => this.bind()) })
                     },
                     bind() {
+                        if (! @js($this->canEditTasks())) return
                         this.$root.querySelectorAll('[data-status]').forEach((el) => {
                             if (el._myatSortable) return
                             el._myatSortable = window.Sortable.create(el, {
@@ -99,6 +100,7 @@
                                 @include('filament.tasks.card', ['t' => $t])
                             @endforeach
                         </div>
+                        @if ($this->canEditTasks())
                         <div class="myat-tk-add" x-data="{ adding: false, title: '' }">
                             <button type="button" x-show="! adding" x-on:click="adding = true; $nextTick(() => $refs.input.focus())">
                                 <x-filament::icon icon="heroicon-m-plus" /> Νέα εργασία
@@ -112,6 +114,7 @@
                                 </div>
                             </form>
                         </div>
+                        @endif
                     </section>
                 @endforeach
             </div>

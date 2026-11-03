@@ -4252,3 +4252,11 @@ COMMIT;
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
 /*!40101 SET CHARACTER_SET_RESULTS=@OLD_CHARACTER_SET_RESULTS */;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
+
+-- 2026-11-03: Εργασίες project members (database/legacy/changes/2026-11-03_project_members.sql).
+CREATE TABLE IF NOT EXISTS `myat_project_members` (
+  `ProjectID` int(11) NOT NULL,
+  `Username` varchar(255) NOT NULL COMMENT 'MyAthensTransfersAPP_users.username (office or driver)',
+  PRIMARY KEY (`ProjectID`, `Username`),
+  KEY `Username` (`Username`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

@@ -5,6 +5,7 @@ use App\Http\Controllers\TransferFileController;
 use App\Http\Controllers\VoucherController;
 use App\Models\MyatTaskFile;
 use App\Support\Help;
+use App\Support\Tasks;
 use App\Support\Walkthrough;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -58,9 +59,11 @@ Route::get('/files/tasks/{id}', function (int $id) {
     $user = auth()->user();
     abort_unless($user !== null, 403);
     $file = MyatTaskFile::query()->findOrFail($id);
-    // The office sees every task's files; a driver only those of the tasks given to them.
+    // The office sees every task's files; a driver those of the tasks given to them or of the
+    // projects they are a member of.
     abort_unless($user->canAccessPanel(filament()->getPanel('admin'))
-        || DB::table('myat_task_assignees')->where('TaskID', $file->TaskID)->where('Username', $user->username)->exists(), 403);
+        || DB::table('myat_task_assignees')->where('TaskID', $file->TaskID)->where('Username', $user->username)->exists()
+        || Tasks::isMember((int) DB::table('myat_tasks')->where('ID', $file->TaskID)->value('ProjectID')), 403);
     $name = str_replace(['/', '\\'], '_', $file->Flnm ?: "file-{$file->ID}");
     $content = (string) $file->getRawOriginal('Attachment');
     $mime = (new finfo(FILEINFO_MIME_TYPE))->buffer($content) ?: 'application/octet-stream';

@@ -3,21 +3,29 @@
 namespace App\Filament\Portal\Pages;
 
 use App\Filament\Concerns\WorksOnTasks;
+use App\Models\MyatProject;
 use App\Models\MyatTask;
 use App\Support\Tasks;
 use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Url;
 use UnitEnum;
 
 /**
- * Drivers: the tasks the office gave them (Εργασίες), as cards. A task opens in the same panel the
- * office uses, limited: the driver moves it along (Σε εξέλιξη, Ολοκληρώθηκε), ticks subtasks, writes
- * comments and adds photos or files; title, dates, people and the description stay the office's.
+ * Drivers: their tasks (Εργασίες), as cards: the ones given to them, and every task of the projects
+ * they are a member of. A task opens in the same panel the office uses. In a member project the
+ * driver changes everything and can add new tasks («Νέα εργασία»); otherwise it is limited: move it
+ * along (Σε εξέλιξη, Ολοκληρώθηκε), tick subtasks, comment and add photos or files.
  */
 class MyTasks extends Page
 {
@@ -64,17 +72,62 @@ class MyTasks extends Page
         }
     }
 
-    /** Only tasks given to this driver, in projects that aren't archived. */
+    /** Tasks given to this driver, and all tasks of their projects; in projects that aren't archived. */
     protected function taskScope(): Builder
     {
+        $mine = Tasks::memberProjectIds();
+
         return MyatTask::query()
-            ->whereExists(fn ($q) => $q->from('myat_task_assignees')->whereColumn('TaskID', 'myat_tasks.ID')->where('Username', (string) auth()->user()?->username))
+            ->where(fn (Builder $q) => $q
+                ->whereExists(fn ($e) => $e->from('myat_task_assignees')->whereColumn('TaskID', 'myat_tasks.ID')->where('Username', (string) auth()->user()?->username))
+                ->when($mine !== [], fn (Builder $q) => $q->orWhereIn('myat_tasks.ProjectID', $mine)))
             ->whereExists(fn ($q) => $q->from('myat_projects')->whereColumn('myat_projects.ID', 'myat_tasks.ProjectID')->where('Archived', 0));
     }
 
+    /** Full rights on the open task only in a project the driver is a member of. */
     protected function limited(): bool
     {
-        return true;
+        $project = $this->openTask ? MyatTask::query()->whereKey($this->openTask)->value('ProjectID') : null;
+
+        return ! ($project && Tasks::isMember((int) $project));
+    }
+
+    /** @return array<int, string> the driver's projects (not archived), for «Νέα εργασία» */
+    public function myProjects(): array
+    {
+        return MyatProject::query()->whereIn('ID', Tasks::memberProjectIds())->where('Archived', 0)->orderBy('Name')->get(['ID', 'Name', 'Emoji'])
+            ->mapWithKeys(fn (MyatProject $p): array => [$p->ID => trim($p->Emoji.' '.$p->Name)])->all();
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('newTask')
+                ->label('Νέα εργασία')->icon(Heroicon::OutlinedPlus)
+                ->visible(fn (): bool => $this->myProjects() !== [])
+                ->modalHeading('Νέα εργασία')
+                ->modalSubmitActionLabel('Δημιουργία')
+                ->schema(fn (): array => [
+                    Select::make('project')->label('Έργο')->options($this->myProjects())->required()
+                        ->default(count($this->myProjects()) === 1 ? array_key_first($this->myProjects()) : null),
+                    TextInput::make('title')->label('Τίτλος')->required()->maxLength(250)->placeholder('π.χ. Λάστιχο στο VITO 2022'),
+                    Textarea::make('description')->label('Περιγραφή')->rows(3)->maxLength(20000),
+                    Select::make('priority')->label('Προτεραιότητα')->options(array_map(fn (array $p): string => $p[0], Tasks::PRIORITIES))->default('medium')->required(),
+                    DatePicker::make('due')->label('Προθεσμία'),
+                ])
+                ->action(function (array $data): void {
+                    $project = (int) $data['project'];
+                    abort_unless(Tasks::isMember($project) && isset($this->myProjects()[$project]), 403);
+                    $task = MyatTask::query()->create([
+                        'ProjectID' => $project, 'Title' => trim((string) $data['title']), 'Description' => (string) ($data['description'] ?? ''),
+                        'Status' => 'todo', 'Priority' => isset(Tasks::PRIORITIES[$data['priority'] ?? '']) ? $data['priority'] : 'medium',
+                        'DueDate' => $data['due'] ?: null, 'Sort' => Tasks::nextSort($project, 'todo'), 'CreatedBy' => (string) auth()->user()->username,
+                    ]);
+                    DB::table('myat_task_assignees')->insert(['TaskID' => $task->ID, 'Username' => (string) auth()->user()->username]);
+                    $this->openTask = $task->ID;
+                    Notification::make()->title('Η εργασία δημιουργήθηκε')->success()->send();
+                }),
+        ];
     }
 
     /** @return array{open: list<array>, done: list<array>} open by due date; the last 10 finished */

@@ -10,6 +10,7 @@ use App\Support\Portal;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Once;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -43,6 +44,8 @@ abstract class TestCase extends BaseTestCase
         // The activity log remembers whether its table exists; ask again in the fresh database.
         ActivityLog::reset();
         Permissions::flush();
+        // once() results (e.g. Tasks::peopleByGroup) would otherwise outlive the test that made them.
+        Once::flush();
     }
 
     protected function tearDown(): void

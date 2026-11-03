@@ -67,7 +67,7 @@ trait WorksOnTasks
             'id' => $task->ID, 'title' => $task->Title, 'description' => (string) $task->Description,
             'html' => Tasks::markdown($task->Description), 'status' => $task->Status, 'priority' => $task->Priority,
             'due' => $task->DueDate?->toDateString(), 'transfer' => $task->TransferID,
-            'transferUrl' => $task->TransferID && ! $limited ? TransferResource::getUrl('edit', ['record' => $task->TransferID], panel: 'admin') : null,
+            'transferUrl' => $task->TransferID && ! $limited && auth()->user()->group()?->usesBackOffice() ? TransferResource::getUrl('edit', ['record' => $task->TransferID], panel: 'admin') : null,
             'limited' => $limited, 'project' => $task->project?->only(['Name', 'Emoji', 'Color']),
             'assignees' => $task->assigneeUsernames(),
             'subtasks' => $subtasks->map(fn (MyatTaskSubtask $s): array => ['id' => $s->ID, 'title' => $s->Title, 'done' => (bool) $s->Done])->all(),

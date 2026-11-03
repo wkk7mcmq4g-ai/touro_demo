@@ -64,6 +64,8 @@ class ProjectBoard extends Page
     public function mount(int $project): void
     {
         $this->project = Tasks::project($project)->ID;
+        // Members (and Admins) see the project; others only reach it for a task given to them.
+        abort_unless($this->canEditTasks() || $this->taskScope()->exists(), 403);
         if (! in_array($this->mode, ['board', 'list'], true)) {
             $this->mode = 'board';
         }
@@ -94,7 +96,7 @@ class ProjectBoard extends Page
     /** The project's tasks after search and filters, each with what the cards show. */
     public function tasks(): array
     {
-        $query = MyatTask::query()->where('ProjectID', $this->project)
+        $query = $this->taskScope()
             ->select(['ID', 'Title', 'Status', 'Priority', 'DueDate', 'Sort', 'TransferID', 'CompletedAt'])
             ->selectSub(fn ($q) => $q->from('myat_task_comments')->selectRaw('COUNT(*)')->whereColumn('TaskID', 'myat_tasks.ID'), 'comments_count')
             ->selectSub(fn ($q) => $q->from('myat_task_files')->selectRaw('COUNT(*)')->whereColumn('TaskID', 'myat_tasks.ID'), 'files_count')
@@ -163,6 +165,7 @@ class ProjectBoard extends Page
     /** Quick add at the bottom of a column. */
     public function createTask(string $status, string $title): void
     {
+        abort_unless($this->canEditTasks(), 403);
         $title = trim($title);
         if ($title === '' || ! isset(Tasks::STATUSES[$status])) {
             return;
@@ -177,6 +180,7 @@ class ProjectBoard extends Page
     /** A card dropped in a column: its new status, and the column's order as it is on screen. */
     public function moveTask(int $id, string $status, array $order): void
     {
+        abort_unless($this->canEditTasks(), 403);
         $task = $this->task($id);
         if (! isset(Tasks::STATUSES[$status])) {
             return;
@@ -213,9 +217,10 @@ class ProjectBoard extends Page
             ActionGroup::make([
                 Projects::projectAction(Action::make('edit'))
                     ->label('Ρυθμίσεις έργου')->icon(Heroicon::OutlinedCog6Tooth)
-                    ->fillForm(fn (): array => $this->record()->only(['Name', 'Emoji', 'Color', 'Description']))
+                    ->fillForm(fn (): array => $this->record()->only(['Name', 'Emoji', 'Color', 'Description']) + ['members' => Tasks::members($this->project)])
                     ->action(function (array $data): void {
                         $this->record()->update(Projects::clean($data));
+                        Tasks::setMembers($this->project, (array) ($data['members'] ?? []));
                         $this->dispatch('refresh-sidebar');
                     }),
                 Action::make('archive')
@@ -244,9 +249,23 @@ class ProjectBoard extends Page
         ];
     }
 
-    /** The tasks this board may open: this project's. */
+    /** Members (and Admins) create tasks, drag them and change everything on them. */
+    public function canEditTasks(): bool
+    {
+        return Tasks::isMember($this->project);
+    }
+
+    /** Not a member: only work the tasks given to you (as drivers do). */
+    protected function limited(): bool
+    {
+        return ! $this->canEditTasks();
+    }
+
+    /** The tasks this board may open: this project's (only those given to you, for a non-member). */
     protected function taskScope(): Builder
     {
-        return MyatTask::query()->where('ProjectID', $this->project);
+        return MyatTask::query()->where('ProjectID', $this->project)
+            ->when(! $this->canEditTasks(), fn (Builder $q) => $q->whereExists(fn ($e) => $e->from('myat_task_assignees')
+                ->whereColumn('TaskID', 'myat_tasks.ID')->where('Username', (string) auth()->user()?->username)));
     }
 }

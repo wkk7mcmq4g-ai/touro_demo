@@ -13,8 +13,11 @@ use Illuminate\Support\Str;
 
 /**
  * Εργασίες: projects with tasks on a Kanban board (tables myat_projects, myat_tasks, ...).
- * Everyone in the back office works the tasks; Admins create, change and delete projects. Tasks can
- * also be given to drivers, who work them in the portal (move them along, subtasks, comments, files).
+ * Admins create, change and delete projects and see them all. Each project has members
+ * (myat_project_members: office users or drivers) who see it and create and change its tasks;
+ * drivers do that from the portal. Anyone else only works the tasks given to them (move them
+ * along, subtasks, comments, files). Until the members table exists, everyone in the office is a
+ * member of every project and drivers of none (as before).
  */
 class Tasks
 {
@@ -50,6 +53,62 @@ class Tasks
     public static function canManageProjects(): bool
     {
         return auth()->user()?->group() === UserGroup::Admin;
+    }
+
+    public static function membersEnabled(): bool
+    {
+        static $exists = null;
+
+        return $exists ??= Schema::hasTable('myat_project_members');
+    }
+
+    /**
+     * The projects the signed-in user is a member of (Admins: all of them).
+     *
+     * @return list<int>
+     */
+    public static function memberProjectIds(): array
+    {
+        $user = auth()->user();
+        if (! $user) {
+            return [];
+        }
+        if (self::canManageProjects() || (! self::membersEnabled() && $user->group()?->usesBackOffice())) {
+            return MyatProject::query()->pluck('ID')->map(fn ($id): int => (int) $id)->all();
+        }
+        if (! self::membersEnabled()) {
+            return [];
+        }
+
+        return DB::table('myat_project_members')->where('Username', (string) $user->username)
+            ->pluck('ProjectID')->map(fn ($id): int => (int) $id)->all();
+    }
+
+    public static function isMember(int $project): bool
+    {
+        return in_array($project, self::memberProjectIds(), true);
+    }
+
+    /** @return list<string> a project's members (usernames) */
+    public static function members(int $project): array
+    {
+        return self::membersEnabled()
+            ? DB::table('myat_project_members')->where('ProjectID', $project)->orderBy('Username')->pluck('Username')->map(fn ($u): string => (string) $u)->all()
+            : [];
+    }
+
+    /** Set a project's members (Admins only); unknown usernames are dropped. */
+    public static function setMembers(int $project, array $usernames): void
+    {
+        abort_unless(self::canManageProjects(), 403);
+        if (! self::membersEnabled()) {
+            return;
+        }
+        $usernames = array_values(array_intersect(array_unique(array_map('strval', $usernames)), array_keys(self::people())));
+        DB::transaction(function () use ($project, $usernames): void {
+            DB::table('myat_project_members')->where('ProjectID', $project)->delete();
+            DB::table('myat_project_members')->insert(array_map(fn (string $u): array => ['ProjectID' => $project, 'Username' => $u], $usernames));
+        });
     }
 
     /** The people tasks can be given to: active office and driver logins, username => name. */

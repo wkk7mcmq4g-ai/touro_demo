@@ -7,6 +7,7 @@ use App\Support\Tasks;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\ColorPicker;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Navigation\NavigationItem;
@@ -52,7 +53,7 @@ class Projects extends Page
             return $items;
         }
 
-        $projects = MyatProject::query()->whereIn('ID', $starred)->where('Archived', 0)->orderBy('Name')->get(['ID', 'Name', 'Emoji']);
+        $projects = MyatProject::query()->whereIn('ID', array_intersect($starred, Tasks::memberProjectIds()))->where('Archived', 0)->orderBy('Name')->get(['ID', 'Name', 'Emoji']);
         foreach ($projects as $p) {
             $url = ProjectBoard::getUrl(['project' => $p->ID]);
             $items[] = NavigationItem::make(trim($p->Emoji.' '.$p->Name))
@@ -74,7 +75,7 @@ class Projects extends Page
         $open = DB::table('myat_tasks')->where('Status', '<>', 'done')->whereNotNull('DueDate')->where('DueDate', '<', today())
             ->selectRaw('ProjectID, COUNT(*) n')->groupBy('ProjectID')->pluck('n', 'ProjectID')->all();
 
-        $all = MyatProject::query()->orderBy('Sort')->orderBy('Name')->get()->map(fn (MyatProject $p): array => [
+        $all = MyatProject::query()->whereIn('ID', Tasks::memberProjectIds())->orderBy('Sort')->orderBy('Name')->get()->map(fn (MyatProject $p): array => [
             'id' => $p->ID, 'name' => $p->Name, 'emoji' => $p->Emoji, 'color' => $p->Color ?: '#0096ff', 'description' => (string) $p->Description,
             'archived' => (bool) $p->Archived, 'starred' => in_array($p->ID, $starred, true),
             'total' => $progress[$p->ID]['total'] ?? 0, 'done' => $progress[$p->ID]['done'] ?? 0, 'overdue' => (int) ($open[$p->ID] ?? 0),
@@ -111,6 +112,7 @@ class Projects extends Page
                     $project = MyatProject::query()->create(self::clean($data) + [
                         'CreatedBy' => (string) auth()->user()->username, 'Sort' => (int) MyatProject::query()->max('Sort') + 1,
                     ]);
+                    Tasks::setMembers($project->ID, (array) ($data['members'] ?? []));
                     $this->redirect(ProjectBoard::getUrl(['project' => $project->ID]));
                 }),
         ];
@@ -124,6 +126,10 @@ class Projects extends Page
             TextInput::make('Emoji')->label('Emoji')->maxLength(16)->placeholder('🚐')->helperText('Ένα emoji για το έργο (Win + . ή Ctrl + Cmd + Space).'),
             ColorPicker::make('Color')->label('Χρώμα')->default(Tasks::COLORS[0])->regex('/^#[0-9a-fA-F]{6}$/'),
             Textarea::make('Description')->label('Περιγραφή')->rows(3)->maxLength(2000),
+            Select::make('members')->label('Μέλη')->multiple()->searchable()
+                ->options(fn (): array => Tasks::peopleByGroup())
+                ->helperText('Βλέπουν το έργο και φτιάχνουν / αλλάζουν τις εργασίες του (οι οδηγοί από το portal). Οι Admin βλέπουν όλα τα έργα. Οι υπόλοιποι βλέπουν μόνο όσες εργασίες τους ανατεθούν.')
+                ->visible(fn (): bool => Tasks::membersEnabled()),
         ]);
     }
 
