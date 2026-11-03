@@ -81,5 +81,13 @@ jobs:
           curl --fail --show-error --silent --ssl-reqd --retry 3 \
             --user "$FTP_USERNAME:$FTP_PASSWORD" \
             -T "$RUNNER_TEMP/package/touro_demo.zip" "ftp://$FTP_SERVER/deploy-package.zip"
-          curl --fail --show-error --silent --max-time 600 -X POST \
-            -H "X-Deploy-Token: $DEPLOY_TOKEN" "$DEPLOY_URL"
+          # deploy.php answers "Deployed N files". Anything else (e.g. the host's bot check page
+          # "Please wait while your request is being verified") means nothing was unpacked: fail.
+          answer=$(curl --fail --show-error --silent --max-time 600 -X POST \
+            -H "X-Deploy-Token: $DEPLOY_TOKEN" "$DEPLOY_URL")
+          if ! printf '%s' "$answer" | grep -q '^Deployed [0-9]* files'; then
+            printf '%s\n' "$answer" | head -c 400; echo
+            echo "::error::The server did not unpack the package (no 'Deployed N files' answer from deploy.php). The zip is on the server as deploy-package.zip; see docs/deploy-cpanel.md."
+            exit 1
+          fi
+          echo "$answer"

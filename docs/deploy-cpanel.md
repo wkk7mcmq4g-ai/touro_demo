@@ -85,6 +85,13 @@ Your `.env` is not in the package, so it stays. If you ever ran `php artisan con
 
 ## If something goes wrong
 
+- *The run fails at "Deploy to the test site" with "did not unpack the package"* (or the version in
+  the user menu stays old): the host answered `deploy.php` with its bot check page («Please wait
+  while your request is being verified»), so nothing was unpacked. The zip is already on the
+  server as `deploy-package.zip`. In cPanel, let `deploy.php` through the host's bot protection
+  (e.g. Imunify360 → whitelist the path, or turn the bot check off for this subdomain), then
+  re-run the workflow (Actions → Package → Re-run). Meanwhile, update by hand (below).
+
 - *500 error*: look at `touro_demo/storage/logs/laravel.log`.
 - *403 / blank page*: the subdomain's document root is not `touro_demo/public`.
 - *"could not find driver"*: `pdo_mysql` is off for that PHP version (step 1).
