@@ -110,3 +110,26 @@ chat or on a screenshot. To stop access, change or empty `MCP_TOKEN`.
 The list of hidden columns and blocked tables is in `config/mcp.php`. A business with other personal
 columns adds them there, and adapts `resources/mcp/glossary.md`, the report rules in `ReportTools` (statuses,
 `Όχι`/`Ναι` values) and the prompts; `tests/Feature/McpTest.php` checks the masking.
+
+## Later: a token per user (not built)
+
+Today there is one token (`MCP_TOKEN`), and everyone who has it sees the same masked data. Two ways to
+give each person their own token were discussed (George, 2026-11-04); for now it stays as it is.
+
+**A. A list in `.env`.**
+- `MCP_TOKENS="george:xxx,maria:yyy"`.
+- Each person has a token, the log names who asked what, and removing a line stops that person.
+- Tokens are made and changed by hand on the server.
+- Everyone still sees the same data.
+
+**B. A token per app login (preferred if built).**
+- User menu → «Σύνδεση με Claude» → «Νέο token»: the user sees it once, copies it into their connector,
+  and can revoke or renew it.
+- Admins see who has a token and when it was last used, and can revoke any of them.
+- The MCP follows that user's rights:
+  - only users who may view Transfers get a token;
+  - users without money rights (Entry without `Dashboard` view, `TransferCellEdit::seesMoney()`) get no
+    sales, income or debts.
+- A deactivated login stops working at once.
+- Tokens are stored hashed in the settings table (`UserSetting`), so no new table and no SQL to run.
+- `MCP_TOKEN` stays as the admin's key, or goes once the admin has a personal token.
