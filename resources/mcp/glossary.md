@@ -15,7 +15,8 @@ date. Amounts are in euros. Text left empty is `''`, not NULL: test `IFNULL(col,
   - Ignore `Type` and `''`, which are a few broken rows.
 - **Status**:
   - `Pending`: booked, not done yet.
-  - `Completed`: done.
+  - `Completed`: done. Some future jobs are already `Completed` (e.g. prepaid bookings), so "done" for
+    a date range is Completed AND TransferDate ≤ today.
   - `Cash`: a cash job (paid in cash); counted like a live job.
   - `Cancelled`: left out of every count except cancellations.
   - `New` / `Edited` are rarely used.
