@@ -66,7 +66,7 @@ class McpTest extends TestCase
             ->postJson('/mcp', ['jsonrpc' => '2.0', 'method' => 'notifications/initialized'])->assertStatus(202);
 
         $tools = $this->rpc('tools/list')->assertOk()->json('result.tools');
-        $this->assertSame(['list_tables', 'describe_table', 'run_sql', 'glossary', 'day_briefing', 'kpis', 'unassigned', 'to_invoice', 'fleet_usage', 'customer_report'], array_column($tools, 'name'));
+        $this->assertSame(['list_tables', 'describe_table', 'run_sql', 'glossary', 'day_briefing', 'kpis', 'unassigned', 'to_invoice', 'fleet_usage', 'customer_report', 'booking_pace', 'data_checks'], array_column($tools, 'name'));
         foreach ($tools as $tool) {
             $this->assertTrue($tool['annotations']['readOnlyHint']);
         }
@@ -273,5 +273,76 @@ class McpTest extends TestCase
         $sql = $this->tool('run_sql', ['sql' => 'SELECT TransferID FROM transfers']);
         $id = (string) $sql['data']['rows'][0][0];
         $this->assertStringEndsWith('/admin/transfers/'.$id.'/edit', $sql['data']['transfer_links'][$id]);
+    }
+
+    public function test_booking_pace(): void
+    {
+        $this->emptyTables(['transfers', 'counterparties']);
+        $cid = DB::table('counterparties')->insertGetId(['CounterShortName' => 'Viator', 'SupplierName' => 'Viator'], 'CID');
+        $job = fn (Carbon $date, Carbon $booked, float $price, string $status = 'Pending') => DB::table('transfers')->insert([
+            'ImportDate' => $booked, 'TransferDate' => $date, 'TransferTime' => '10:00', 'TransferType' => 'Arrival', 'From' => 'Airport', 'To' => 'Hotel',
+            'Status' => $status, 'Pax' => 2, 'SalePrice' => $price, 'cID_Customer' => $cid]);
+        $next = Carbon::today()->addMonthNoOverflow()->startOfMonth()->addDays(9);
+        $job($next, Carbon::today()->subDays(40), 100);
+        $job($next, Carbon::today()->subDays(2), 50);
+        $job($next, Carbon::today(), 30, 'Cancelled');
+        // Last year: one booked by this point, one later, one cancelled in the end.
+        $job($next->copy()->subYear(), Carbon::today()->subYear()->subDays(5), 60, 'Completed');
+        $job($next->copy()->subYear(), Carbon::today()->subYear()->addDays(20), 90, 'Completed');
+        $job($next->copy()->subYear(), Carbon::today()->subYear()->subDays(30), 70, 'Cancelled');
+
+        $data = $this->tool('booking_pace', ['months' => 2])['data'];
+        $this->assertCount(2, $data['months']);
+        $month = $data['months'][1];
+        $this->assertSame($next->format('Y-m'), $month['month']);
+        $this->assertSame(2, $month['booked_jobs']);
+        $this->assertEquals(150, $month['booked_sales']);
+        $this->assertSame(1, $month['last_year_same_point_jobs']);
+        $this->assertEquals(60, $month['last_year_same_point_sales']);
+        $this->assertEquals(150, $month['last_year_final_sales']);
+        $this->assertEquals(150.0, $month['change_vs_same_point_percent']);
+        $this->assertEquals(100.0, $month['share_of_last_year_final_percent']);
+        $this->assertArrayHasKey('per_customer', $data['lead_time_last_12_months']);
+    }
+
+    public function test_data_checks(): void
+    {
+        $this->emptyTables(['transfers', 'counterparties', 'vehicles', 'vehicle_assignments']);
+        $cid = DB::table('counterparties')->insertGetId(['CounterShortName' => 'Viator', 'SupplierName' => 'Viator'], 'CID');
+        DB::table('vehicles')->insert(['VehicleName' => 'VITO 1', 'VehicleLicence' => 'IKE', 'Passengers' => 8]);
+        $base = ['ImportDate' => Carbon::today()->subMonth(), 'TransferTime' => '10:00', 'TransferType' => 'Arrival', 'From' => 'Airport', 'To' => 'Hotel',
+            'Status' => 'Pending', 'Pax' => '2', 'SalePrice' => 60, 'cID_Customer' => $cid, 'CarTypeID' => 'VAN'];
+        $job = fn (array $a) => DB::table('transfers')->insertGetId(array_merge($base, $a), 'TransferID');
+        // The usual price: 12 jobs at 60 in the last months.
+        for ($i = 1; $i <= 12; $i++) {
+            $job(['TransferDate' => Carbon::today()->subDays(40 + $i), 'Status' => 'Completed', 'SupplierCode' => 'R'.$i]);
+        }
+        $noPrice = $job(['TransferDate' => Carbon::yesterday(), 'Status' => 'Completed', 'SalePrice' => 0]);
+        $comingNoPrice = $job(['TransferDate' => Carbon::today()->addDays(3), 'SalePrice' => null]);
+        $tbd = $job(['TransferDate' => Carbon::tomorrow(), 'TransferTime' => 'TBD - ']);
+        $noPax = $job(['TransferDate' => Carbon::today()->addDays(5), 'Pax' => '']);
+        $dupe1 = $job(['TransferDate' => Carbon::today()->addDays(4), 'SupplierCode' => 'X1']);
+        $dupe2 = $job(['TransferDate' => Carbon::today()->addDays(4), 'SupplierCode' => 'X1']);
+        $job(['TransferDate' => Carbon::today()->addDays(4), 'SupplierCode' => 'X1', 'TransferTime' => '18:00']); // same booking, other time: fine
+        $over = $job(['TransferDate' => Carbon::today()->addDays(2), 'Pax' => '11', 'CoachCompanyID' => 'VITO 1']);
+        $noDriver = $job(['TransferDate' => Carbon::today(), 'CoachCompanyID' => 'VITO 1']);
+        $cheap = $job(['TransferDate' => Carbon::today()->addDays(6), 'SalePrice' => 20]);
+
+        $answer = $this->tool('data_checks');
+        $this->assertFalse($answer['error'], json_encode($answer));
+        $checks = $answer['data']['checks'];
+        $ids = fn (string $key) => array_column($checks[$key]['jobs'], 'id');
+
+        $this->assertSame([$noPrice], $ids('completed_without_price'));
+        $this->assertSame([$comingNoPrice], $ids('coming_without_price'));
+        $this->assertSame([$tbd], $ids('no_time'));
+        $this->assertSame([$noPax], $ids('no_passengers'));
+        $this->assertEqualsCanonicalizing([$dupe1, $dupe2], $ids('possible_duplicates'));
+        $this->assertSame([$over], $ids('over_seats'));
+        $this->assertSame(8, $checks['over_seats']['jobs'][0]['seats']);
+        $this->assertSame([$noDriver], $ids('own_vehicle_without_driver'));
+        $this->assertSame([$cheap], $ids('price_far_below_usual'));
+        $this->assertEqualsWithDelta(60, $checks['price_far_below_usual']['jobs'][0]['usual_price'], 5); // its own price is in the average too
+        $this->assertStringEndsWith('/admin/transfers/'.$cheap.'/edit', $checks['price_far_below_usual']['jobs'][0]['link']);
     }
 }

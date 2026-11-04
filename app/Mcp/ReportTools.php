@@ -91,6 +91,23 @@ class ReportTools
                 ],
                 'annotations' => $readOnly,
             ],
+            [
+                'name' => 'booking_pace',
+                'title' => 'Booking pace',
+                'description' => 'How the coming months are filling up: per month, what is booked so far (by booking date, ImportDate) against what was booked for the same month by the same day last year, and last year\'s final for that month (share already reached). Also how many days ahead each customer books (lead time) and how much is last-minute. Cancelled jobs left out (last year: those cancelled in the end). Default: this month and the next 5.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['months' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 12, 'description' => 'How many months from this one (default 6)']]],
+                'annotations' => $readOnly,
+            ],
+            [
+                'name' => 'data_checks',
+                'title' => 'Data checks',
+                'description' => 'Jobs that look wrong, each with its link: completed without a price, coming jobs without a price, no time (TBD) for today/tomorrow, possible duplicates (same customer, booking reference, date and type), more passengers than the own vehicle\'s seats, own vehicle with no driver assigned today/tomorrow, no passengers count, and prices far below what the same customer usually pays for the same type. Default window: 30 days back to 14 days ahead.',
+                'inputSchema' => ['type' => 'object', 'properties' => [
+                    'days_back' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 365, 'description' => 'Days back to check (default 30)'],
+                    'days_ahead' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 365, 'description' => 'Days ahead to check (default 14)'],
+                ]],
+                'annotations' => $readOnly,
+            ],
         ];
     }
 
@@ -110,6 +127,8 @@ class ReportTools
                 'to_invoice' => self::toInvoice(self::date($args['from'] ?? null, Carbon::create(2000)), self::date($args['to'] ?? null, Carbon::create(2100))),
                 'fleet_usage' => self::fleetUsage(self::date($args['from'] ?? null, Carbon::today()->subDays(30)), self::date($args['to'] ?? null, Carbon::today())),
                 'customer_report' => self::customerReport((string) ($args['customer'] ?? ''), self::date($args['from'] ?? null, Carbon::today()->subYear()->startOfYear()), self::date($args['to'] ?? null, Carbon::today()->endOfYear())),
+                'booking_pace' => self::bookingPace(max(1, min(12, (int) ($args['months'] ?? 6)))),
+                'data_checks' => self::dataChecks(max(0, min(365, (int) ($args['days_back'] ?? 30))), max(0, min(365, (int) ($args['days_ahead'] ?? 14)))),
             };
         } catch (\InvalidArgumentException $e) {
             return ['ok' => false, 'error' => $e->getMessage()];
@@ -331,6 +350,119 @@ class ReportTools
             'upcoming' => self::jobs(self::active()->where('t.cID_Customer', $cid)->where('t.TransferDate', '>=', Carbon::today()->toDateString()), 30),
             'app_link' => self::url('/admin/counterparties/'.$cid.'/edit'),
         ];
+    }
+
+    /**
+     * Booked so far per coming month against the same point last year (booking date = ImportDate,
+     * the day the job was entered), last year's final, and lead time per customer.
+     */
+    public static function bookingPace(int $months): array
+    {
+        $today = Carbon::today();
+        $lastYear = $today->copy()->subYearNoOverflow();
+        $first = $today->copy()->startOfMonth();
+        $last = $first->copy()->addMonthsNoOverflow($months - 1)->endOfMonth();
+        $sales = 'ROUND(SUM(IFNULL(t.SalePrice, 0)), 2)';
+
+        $now = self::active()->whereBetween('t.TransferDate', [$first->toDateString(), $last->toDateString()])
+            ->selectRaw("DATE_FORMAT(t.TransferDate, '%Y-%m') AS month, COUNT(*) AS jobs, ".$sales.' AS sales')
+            ->groupBy('month')->get()->keyBy('month');
+        $ly = self::active()->whereBetween('t.TransferDate', [$first->copy()->subYearNoOverflow()->toDateString(), $last->copy()->subYearNoOverflow()->endOfMonth()->toDateString()])
+            ->selectRaw("DATE_FORMAT(t.TransferDate + INTERVAL 1 YEAR, '%Y-%m') AS month, "
+                .'COUNT(IF(t.ImportDate <= ?, 1, NULL)) AS jobs_same_point, ROUND(SUM(IF(t.ImportDate <= ?, IFNULL(t.SalePrice, 0), 0)), 2) AS sales_same_point, '
+                .'COUNT(*) AS jobs_final, '.$sales.' AS sales_final', [$lastYear->toDateString(), $lastYear->toDateString()])
+            ->groupBy('month')->get()->keyBy('month');
+
+        $rows = [];
+        for ($m = $first->copy(); $m->lte($last); $m->addMonthNoOverflow()) {
+            $key = $m->format('Y-m');
+            $a = $now[$key] ?? null;
+            $b = $ly[$key] ?? null;
+            $row = [
+                'month' => $key,
+                'booked_jobs' => (int) ($a->jobs ?? 0),
+                'booked_sales' => round((float) ($a->sales ?? 0), 2),
+                'last_year_same_point_jobs' => (int) ($b->jobs_same_point ?? 0),
+                'last_year_same_point_sales' => round((float) ($b->sales_same_point ?? 0), 2),
+                'last_year_final_jobs' => (int) ($b->jobs_final ?? 0),
+                'last_year_final_sales' => round((float) ($b->sales_final ?? 0), 2),
+            ];
+            $row['change_vs_same_point_percent'] = $row['last_year_same_point_sales'] > 0 ? round(($row['booked_sales'] / $row['last_year_same_point_sales'] - 1) * 100, 1) : null;
+            $row['share_of_last_year_final_percent'] = $row['last_year_final_sales'] > 0 ? round($row['booked_sales'] / $row['last_year_final_sales'] * 100, 1) : null;
+            $rows[] = $row;
+        }
+
+        $lead = 'DATEDIFF(t.TransferDate, t.ImportDate)';
+        $leadTimes = self::active()->leftJoin('counterparties as c', 'c.CID', '=', 't.cID_Customer')
+            ->whereBetween('t.TransferDate', [$today->copy()->subYear()->toDateString(), $today->toDateString()])
+            ->whereRaw($lead.' BETWEEN 0 AND 730')
+            ->selectRaw("IFNULL(c.CounterShortName, '(none)') AS customer, COUNT(*) AS jobs, ROUND(AVG(".$lead.')) AS average_days_ahead, '
+                .'ROUND(SUM('.$lead.' <= 1) / COUNT(*) * 100, 1) AS last_minute_percent, ROUND(SUM('.$lead.' >= 30) / COUNT(*) * 100, 1) AS month_or_more_percent')
+            ->groupBy('customer')->havingRaw('COUNT(*) >= 20')->orderByDesc('jobs')->limit(15)->get();
+
+        return [
+            'today' => $today->toDateString(),
+            'how' => 'Booked = jobs on the books now (not cancelled) with a date in that month. Same point last year = jobs of the same month last year entered (ImportDate) by '.$lastYear->toDateString().' and not cancelled in the end. Final = all of last year\'s month.',
+            'months' => $rows,
+            'lead_time_last_12_months' => ['note' => 'Days between booking (ImportDate) and the job; last minute = same or next day.', 'per_customer' => array_map(fn ($r) => self::numbers((array) $r), $leadTimes->all())],
+        ];
+    }
+
+    /** Jobs that look wrong, per check, each with its link. */
+    public static function dataChecks(int $back, int $ahead): array
+    {
+        $today = Carbon::today();
+        $from = $today->copy()->subDays($back)->toDateString();
+        $to = $today->copy()->addDays($ahead)->toDateString();
+        $window = fn () => self::active()->whereBetween('t.TransferDate', [$from, $to]);
+        $pax = self::PAX;
+        $checks = [];
+        $add = function (string $key, string $what, Builder $query, ?callable $detail = null) use (&$checks): void {
+            $count = (int) (clone $query)->count();
+            $jobs = $count ? self::jobs($query, 50) : [];
+            if ($detail) {
+                $jobs = array_map($detail, $jobs);
+            }
+            $checks[$key] = ['what' => $what, 'count' => $count, 'jobs' => $jobs];
+        };
+
+        $add('completed_without_price', 'Completed, sale price 0 or empty', $window()->where('t.TransferDate', '<=', $today->toDateString())->where('t.Status', 'Completed')->whereRaw('IFNULL(t.SalePrice, 0) = 0'));
+        $add('coming_without_price', 'Coming jobs with sale price 0 or empty', self::active()->whereBetween('t.TransferDate', [$today->toDateString(), $to])->whereRaw('IFNULL(t.SalePrice, 0) = 0'));
+        $add('no_time', 'Today or tomorrow, time is not a time (TBD or empty)', self::active()->whereBetween('t.TransferDate', [$today->toDateString(), $today->copy()->addDay()->toDateString()])->whereNull('t.TransferTime_sort'));
+        $add('no_passengers', 'Coming jobs with no passengers count', self::active()->whereBetween('t.TransferDate', [$today->toDateString(), $to])->whereRaw($pax.' = 0'));
+
+        $dupes = $window()->whereRaw("IFNULL(t.SupplierCode, '') <> ''")
+            ->whereExists(fn (Builder $q) => $q->from('transfers as d')->whereColumn('d.cID_Customer', 't.cID_Customer')->whereColumn('d.SupplierCode', 't.SupplierCode')
+                ->whereColumn('d.TransferDate', 't.TransferDate')->whereColumn('d.TransferType', 't.TransferType')->whereColumn('d.TransferID', '<>', 't.TransferID')
+                ->whereRaw("IFNULL(d.TransferTime, '') = IFNULL(t.TransferTime, '')")
+                ->whereRaw('LOWER(TRIM(d.`From`)) = LOWER(TRIM(t.`From`))')->whereRaw('LOWER(TRIM(d.`To`)) = LOWER(TRIM(t.`To`))')
+                ->where(fn (Builder $w) => $w->where('d.Status', '<>', 'Cancelled')->orWhereNull('d.Status')));
+        $add('possible_duplicates', 'Same customer, booking reference, date, type, time, from and to as another job (a big group split over two vehicles can be right)', $dupes);
+
+        $add('over_seats', 'More passengers than the own vehicle\'s seats',
+            $window()->join('vehicles as vs', 'vs.VehicleName', '=', 't.CoachCompanyID')->where('vs.Passengers', '>', 0)->whereRaw($pax.' > vs.Passengers'),
+            fn (array $j) => $j + ['seats' => (int) self::db()->table('vehicles')->where('VehicleName', $j['vehicle'])->value('Passengers')]);
+
+        $add('own_vehicle_without_driver', 'Today or tomorrow on an own vehicle with no driver assigned that day',
+            self::active()->whereBetween('t.TransferDate', [$today->toDateString(), $today->copy()->addDay()->toDateString()])
+                ->whereExists(fn (Builder $q) => $q->from('vehicles as vo')->whereColumn('vo.VehicleName', 't.CoachCompanyID'))
+                ->whereNotExists(fn (Builder $q) => $q->from('vehicle_assignments as va')->join('vehicles as vv', 'vv.VehicleID', '=', 'va.VehicleID')
+                    ->whereColumn('vv.VehicleName', 't.CoachCompanyID')->whereColumn('va.AssignmentDate', 't.TransferDate')));
+
+        // Far below the customer's usual price for the same type and car type (average of the last 12 months, at least 10 jobs).
+        $usual = self::active()->where('t.TransferDate', '>=', $today->copy()->subYear()->toDateString())->where('t.SalePrice', '>', 0)
+            ->selectRaw("t.cID_Customer AS cid, t.TransferType AS type, IFNULL(t.CarTypeID, '') AS car, AVG(t.SalePrice) AS usual")
+            ->groupByRaw("t.cID_Customer, t.TransferType, IFNULL(t.CarTypeID, '')")->havingRaw('COUNT(*) >= 10');
+        $low = $window()->joinSub($usual, 'u', fn ($j) => $j->on('u.cid', '=', 't.cID_Customer')->on('u.type', '=', 't.TransferType')->whereRaw("u.car = IFNULL(t.CarTypeID, '')"))
+            ->where('t.SalePrice', '>', 0)->whereRaw('t.SalePrice < u.usual * 0.5');
+        $usualPrices = (clone $low)->pluck('u.usual', 't.TransferID');
+        $add('price_far_below_usual', 'Sale price under half of what the same customer usually pays for the same type and car type (last 12 months)', $low,
+            fn (array $j) => $j + ['usual_price' => round((float) ($usualPrices[$j['id']] ?? 0), 2)]);
+
+        $total = array_sum(array_column($checks, 'count'));
+
+        return ['window' => ['from' => $from, 'to' => $to], 'total' => $total, 'checks' => $checks,
+            'note' => 'Prices from a price list always match it (products are copied at list price), so the price check compares with the customer\'s usual price instead.'];
     }
 
     /* ---------------------------------------------------------------- helpers */

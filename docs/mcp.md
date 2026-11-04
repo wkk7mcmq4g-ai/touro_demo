@@ -25,7 +25,8 @@ What Claude gets:
   - Ενημέρωση ημέρας, Προετοιμασία για αύριο, Η εβδομάδα που έρχεται;
   - Ο μήνας με μια ματιά, Η χρονιά μήνα-μήνα;
   - Κορυφαίοι πελάτες, Ένας πελάτης;
-  - Παραστατικά και οφειλές, Απόδοση στόλου, Ακυρώσεις.
+  - Παραστατικά και οφειλές, Απόδοση στόλου, Ακυρώσεις;
+  - Ρυθμός κρατήσεων, Έλεγχος δεδομένων.
 - **Report tools** (`app/Mcp/ReportTools.php`). Same rules as the app's screens: cancelled jobs left out;
   no vehicle = empty Coach; own vehicle = Coach is a `vehicles.VehicleName`; Income/Assets as the
   database calculates them.
@@ -37,6 +38,16 @@ What Claude gets:
   - `to_invoice`: documents to issue, money owed to us and by us.
   - `fleet_usage`: own vehicles and partners.
   - `customer_report`: one customer.
+  - `booking_pace`: the coming months booked so far vs. the same point last year (by booking date,
+    `ImportDate`) and last year's final; lead time per customer.
+  - `data_checks`: jobs that look wrong, with links:
+    - completed or coming without a price;
+    - TBD time today/tomorrow;
+    - no passengers;
+    - duplicates (same customer, booking reference, date, type, time, from and to);
+    - more pax than the own vehicle's seats;
+    - own vehicle without a driver today/tomorrow;
+    - a price under half the customer's usual for that type and car type.
 - **Glossary** (`resources/mcp/glossary.md`, also as tool `glossary` and resource `business://glossary`):
   what the columns and values mean, so free questions get the right SQL. A business adapts it.
 - **Links**: every job comes with its link in the app (`/admin/transfers/<id>/edit`); `run_sql` adds

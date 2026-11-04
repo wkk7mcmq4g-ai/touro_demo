@@ -40,6 +40,8 @@ date. Amounts are in euros. Text left empty is `''`, not NULL: test `IFNULL(col,
 - **Assistant**: the tour guide, as a name. `''` or `TBA` means no guide yet. `cID_Assistant` →
   `counterparties`.
 - **SupplierCode**: the customer's booking reference.
+- **ImportDate**: the day the job was entered (booking date); always filled. Lead time = TransferDate − ImportDate.
+  `CreatedTimestamp` is often empty on older jobs, so use ImportDate.
 - **Platform / PlatformPrice**: the booking platform and its price.
 
 ## Money (per job)
@@ -68,7 +70,8 @@ date. Amounts are in euros. Text left empty is `''`, not NULL: test `IFNULL(col,
   CounterShortName.
 - `vehicles`: the own fleet (Passengers = seats, Active, VehicleLicence; `Sold`/`Rental`/`PVT` = not ours).
 - `drivers`: Fullname, Active.
-- `price_list_transfers`: products and extras sold on a job.
+- `price_list_transfers`: products and extras sold on a job, copied at the price list's price; SalePrice = their
+  sum (procedure `Update_Transfers_Price`). Only a few customers have a price list (`price_list`).
 - `transfer_charges`: extra charges and expenses per job.
 - `transfer_notes`: issues per job.
 - `expenses`: company costs (vehicle, driver, category).
@@ -83,6 +86,7 @@ date. Amounts are in euros. Text left empty is `''`, not NULL: test `IFNULL(col,
   month before.
 - Customers' names, phones and e-mails are hidden by design. Talk about jobs by #id and give their
   link.
-- Prefer the ready tools (day_briefing, kpis, unassigned, to_invoice, fleet_usage, customer_report);
+- Prefer the ready tools (day_briefing, kpis, unassigned, to_invoice, fleet_usage, customer_report, booking_pace,
+  data_checks);
   use run_sql for anything else.
 - Show trends as a chart when there are more than a few numbers.

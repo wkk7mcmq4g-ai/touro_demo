@@ -62,7 +62,7 @@ class McpController
                 'capabilities' => ['tools' => ['listChanged' => false], 'prompts' => ['listChanged' => false], 'resources' => ['listChanged' => false]],
                 'serverInfo' => ['name' => str((string) config('business.name'))->slug()->append('-db')->toString(), 'title' => config('business.name').' database', 'version' => (string) config('app.version', '1.0')],
                 'instructions' => 'Read-only access to the '.config('business.name').' transfers database (MariaDB). '
-                    .'For common questions use the ready tools (day_briefing, kpis, unassigned, to_invoice, fleet_usage, customer_report); '
+                    .'For common questions use the ready tools (day_briefing, kpis, unassigned, to_invoice, fleet_usage, customer_report, booking_pace, data_checks); '
                     .'for anything else read the glossary tool first, then list_tables / describe_table / run_sql. '
                     .'Leave out cancelled jobs unless asked. Customers\' names, phones and e-mails are hidden by design. '
                     .'Empty text is \'\' not NULL. Amounts are in euros. Refer to jobs by #id with their link. '
