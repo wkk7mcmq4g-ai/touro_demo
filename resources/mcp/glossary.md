@@ -33,7 +33,9 @@ date. Amounts are in euros. Text left empty is `''`, not NULL: test `IFNULL(col,
   - empty means **no vehicle yet**: the job still needs one.
 - **Driver**: own vehicles get theirs per day from `vehicle_assignments` (VehicleID, DriverID,
   AssignmentDate). The database function `Get_Driver_name(CoachCompanyID, TransferDate)` gives the
-  driver (or the partner's name).
+  driver (or the partner's name). The read-only MCP user may not be allowed to run database functions;
+  then write it out: the driver from `vehicle_assignments` ⨝ `vehicles` (VehicleName = CoachCompanyID,
+  AssignmentDate = TransferDate) ⨝ `drivers`.
 - **Assistant**: the tour guide, as a name. `''` or `TBA` means no guide yet. `cID_Assistant` →
   `counterparties`.
 - **SupplierCode**: the customer's booking reference.

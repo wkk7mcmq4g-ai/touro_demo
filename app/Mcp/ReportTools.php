@@ -4,6 +4,7 @@ namespace App\Mcp;
 
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Throwable;
 
@@ -19,7 +20,12 @@ class ReportTools
 {
     private const PAX = "CAST(IF(t.`Pax` REGEXP '^[0-9]+$', t.`Pax`, '0') AS UNSIGNED)";
 
-    private const DRIVER = 'Get_Driver_name(t.`CoachCompanyID`, t.`TransferDate`)';
+    /**
+     * The day's driver of the job's vehicle, else the partner coach company's name: the same as the
+     * database function Get_Driver_name, written out because a SELECT-only MySQL user (MCP_DB_USERNAME)
+     * may not EXECUTE routines.
+     */
+    private const DRIVER = "IFNULL(IFNULL((SELECT d.Fullname FROM vehicle_assignments va JOIN vehicles vd ON va.VehicleID = vd.VehicleID JOIN drivers d ON d.DriverID = va.DriverID WHERE va.AssignmentDate = t.TransferDate AND vd.VehicleName = t.CoachCompanyID LIMIT 1), (SELECT cc.CounterShortName FROM counterparties cc WHERE cc.CoachName = t.CoachCompanyID AND IFNULL(cc.CoachName, '') <> '' LIMIT 1)), '')";
 
     private const MAX_JOBS = 300;
 
@@ -107,6 +113,11 @@ class ReportTools
             };
         } catch (\InvalidArgumentException $e) {
             return ['ok' => false, 'error' => $e->getMessage()];
+        } catch (QueryException $e) {
+            report($e);
+            $message = (string) preg_replace('/\s*\(Connection: .*$/s', '', $e->getMessage());
+
+            return ['ok' => false, 'error' => 'The database refused the report: '.$message.' Use run_sql instead.'];
         }
 
         return isset($data['error']) ? ['ok' => false, 'error' => $data['error']] : ['ok' => true, 'data' => $data];
