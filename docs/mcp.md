@@ -76,11 +76,22 @@ What Claude gets:
    Without these, the app's own user is used, still inside a read-only transaction.
 
 3. **Connect Claude.** In claude.ai → *Settings → Connectors → Add custom connector*:
-   - Name: `MyAT database`
-   - URL: `https://new.myat.touro.gr/mcp/<the secret>`
+   - Name: `Myat`
+   - URL: `https://new.myat.touro.gr/mcp`, without the token.
+   - The check shows «Couldn't check the server» (there is no OAuth). Choose **Continue anyway**.
+   - Authentication: **No sign-in**.
+   - Request headers → **Add header**:
+     - Pick **Authorization** from the list (not «Custom header»: own header names need Anthropic's
+       approval and are refused).
+     - Value: `Bearer <the secret>`, or only the secret if the option already says Bearer.
+     - The value is stored hidden.
+   - **Add**. Then, in a new chat, turn Myat on from the tools button.
 
-   Claude Desktop and Claude Code can instead send the header `Authorization: Bearer <the secret>` to
-   `https://new.myat.touro.gr/mcp`.
+   Apps that take only a URL (ChatGPT, for instance) can use `https://new.myat.touro.gr/mcp/<the secret>`
+   with no authentication. The secret is then part of the address, so keep that address private.
+
+   The ready questions are under «+» → Myat. The `myat-reports` skill runs the same reports when you
+   ask in plain words.
 
 The token is the only key: whoever has the URL can read the (masked) data. Never put it in git, in a
 chat or on a screenshot. To stop access, change or empty `MCP_TOKEN`.
