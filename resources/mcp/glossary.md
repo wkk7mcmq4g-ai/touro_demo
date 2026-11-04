@@ -17,9 +17,9 @@ date. Amounts are in euros. Text left empty is `''`, not NULL: test `IFNULL(col,
   - `Pending`: booked, not done yet.
   - `Completed`: done. Some future jobs are already `Completed` (e.g. prepaid bookings), so "done" for
     a date range is Completed AND TransferDate ≤ today.
-  - `Cash`: a cash job (paid in cash); counted like a live job.
+  - `Cash`: the job will be paid in cash; counted like a live job.
   - `Cancelled`: left out of every count except cancellations.
-  - `New` / `Edited` are rarely used.
+  - `New` / `Edited`: just added / just changed by the operations team.
 - **TransferDate / TransferTime**: the pickup. TransferTime is text (`"14:30"`, sometimes `"TBD"`). Sort
   by `TransferTime_sort` (a time; NULL when not a time).
 - **From / To**: free text (hotel, airport, port, address).
