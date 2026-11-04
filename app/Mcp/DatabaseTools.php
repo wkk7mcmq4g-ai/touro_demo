@@ -59,7 +59,23 @@ class DatabaseTools
                 ],
                 'annotations' => $readOnly,
             ],
+            [
+                'name' => 'glossary',
+                'title' => 'How the data works',
+                'description' => 'What the columns and values mean in this business (job types, statuses, own vehicle vs partner, sales/income/receivables, documents to issue, which tables hold what). Read it before writing SQL.',
+                'inputSchema' => ['type' => 'object', 'properties' => new \stdClass],
+                'annotations' => $readOnly,
+            ],
+            ...ReportTools::definitions(),
         ];
+    }
+
+    /** The business glossary (resources/mcp/glossary.md, {business.*} filled in). */
+    public static function glossary(): string
+    {
+        $text = (string) @file_get_contents(resource_path('mcp/glossary.md'));
+
+        return (string) preg_replace_callback('/\{business\.([a-z_.]+)\}/', fn (array $m): string => (string) config('business.'.$m[1]), $text);
     }
 
     /**
@@ -72,7 +88,8 @@ class DatabaseTools
                 'list_tables' => ['ok' => true, 'data' => self::listTables()],
                 'describe_table' => self::describeTable((string) ($arguments['table'] ?? '')),
                 'run_sql' => self::runSql((string) ($arguments['sql'] ?? ''), (int) ($arguments['max_rows'] ?? config('mcp.default_rows'))),
-                default => ['ok' => false, 'error' => 'Unknown tool: '.$name],
+                'glossary' => ['ok' => true, 'data' => ['glossary' => self::glossary()]],
+                default => ReportTools::has($name) ? ReportTools::call($name, $arguments) : ['ok' => false, 'error' => 'Unknown tool: '.$name],
             };
         } finally {
             DB::purge(self::CONNECTION);
@@ -181,8 +198,31 @@ class DatabaseTools
             'row_count' => count($rows),
             'truncated' => $more ? 'More rows exist; showing the first '.$maxRows.'. Narrow the query or aggregate.' : null,
             'hidden_columns' => array_values(array_filter($columns, [SqlGuard::class, 'isHidden'])) ?: null,
+            'transfer_links' => self::links($columns, $rows),
             'ms' => (int) round((microtime(true) - $started) * 1000),
         ], fn ($v) => $v !== null)];
+    }
+
+    /** A link to each transfer in the rows, when a column is named TransferID. */
+    private static function links(array $columns, array $rows): ?array
+    {
+        $index = null;
+        foreach ($columns as $i => $column) {
+            if (strcasecmp($column, 'TransferID') === 0) {
+                $index = $i;
+            }
+        }
+        if ($index === null) {
+            return null;
+        }
+        $links = [];
+        foreach ($rows as $row) {
+            if (is_numeric($row[$index] ?? null) && count($links) < 200) {
+                $links[(string) (int) $row[$index]] = ReportTools::transferUrl((int) $row[$index]);
+            }
+        }
+
+        return $links ?: null;
     }
 
     /** The database error without connection details. */

@@ -19,7 +19,29 @@ and can **read** the database to answer questions: "how many transfers per custo
   and kept for 30 days.
 - **Off** unless `MCP_TOKEN` is set.
 
-Tools: `list_tables` (with notes on the main tables), `describe_table`, `run_sql`.
+What Claude gets:
+
+- **Ready questions** (MCP prompts; in claude.ai under «+» → the connector) — `app/Mcp/Prompts.php`:
+  - Ενημέρωση ημέρας, Προετοιμασία για αύριο, Η εβδομάδα που έρχεται;
+  - Ο μήνας με μια ματιά, Η χρονιά μήνα-μήνα;
+  - Κορυφαίοι πελάτες, Ένας πελάτης;
+  - Παραστατικά και οφειλές, Απόδοση στόλου, Ακυρώσεις.
+- **Report tools** (`app/Mcp/ReportTools.php`). Same rules as the app's screens: cancelled jobs left out;
+  no vehicle = empty Coach; own vehicle = Coach is a `vehicles.VehicleName`; Income/Assets as the
+  database calculates them.
+  - `day_briefing`: one day — totals, no vehicle, Pending, tours without a guide, issues, per vehicle,
+    the jobs.
+  - `kpis`: a period, compared with the period before or last year, broken down by
+    month/week/day/type/customer/coach.
+  - `unassigned`: jobs without a vehicle.
+  - `to_invoice`: documents to issue, money owed to us and by us.
+  - `fleet_usage`: own vehicles and partners.
+  - `customer_report`: one customer.
+- **Glossary** (`resources/mcp/glossary.md`, also as tool `glossary` and resource `business://glossary`):
+  what the columns and values mean, so free questions get the right SQL. A business adapts it.
+- **Links**: every job comes with its link in the app (`/admin/transfers/<id>/edit`); `run_sql` adds
+  `transfer_links` when the result has a `TransferID` column.
+- **Free SQL**: `list_tables` (with notes on the main tables), `describe_table`, `run_sql`.
 
 ## Turn it on (once per business)
 
@@ -64,4 +86,5 @@ chat or on a screenshot. To stop access, change or empty `MCP_TOKEN`.
 ## Per business
 
 The list of hidden columns and blocked tables is in `config/mcp.php`. A business with other personal
-columns adds them there; `tests/Feature/McpTest.php` checks the masking.
+columns adds them there, and adapts `resources/mcp/glossary.md`, the report rules in `ReportTools` (statuses,
+`Όχι`/`Ναι` values) and the prompts; `tests/Feature/McpTest.php` checks the masking.

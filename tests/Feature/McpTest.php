@@ -66,8 +66,10 @@ class McpTest extends TestCase
             ->postJson('/mcp', ['jsonrpc' => '2.0', 'method' => 'notifications/initialized'])->assertStatus(202);
 
         $tools = $this->rpc('tools/list')->assertOk()->json('result.tools');
-        $this->assertSame(['list_tables', 'describe_table', 'run_sql'], array_column($tools, 'name'));
-        $this->assertTrue($tools[2]['annotations']['readOnlyHint']);
+        $this->assertSame(['list_tables', 'describe_table', 'run_sql', 'glossary', 'day_briefing', 'kpis', 'unassigned', 'to_invoice', 'fleet_usage', 'customer_report'], array_column($tools, 'name'));
+        foreach ($tools as $tool) {
+            $this->assertTrue($tool['annotations']['readOnlyHint']);
+        }
 
         $this->rpc('nope')->assertJsonPath('error.code', -32601);
     }
@@ -175,5 +177,101 @@ class McpTest extends TestCase
         $this->assertSame('[binary 4 bytes]', SqlGuard::mask('x', "\xff\xfe\x00\x01"));
         $this->assertSame(SqlGuard::HIDDEN, SqlGuard::mask('email', 'a@b.gr'));
         $this->assertNull(SqlGuard::mask('LeadName', null));
+    }
+
+    private function seedDay(): void
+    {
+        $this->emptyTables(['vehicles', 'vehicle_assignments', 'drivers', 'counterparties']);
+        $van = DB::table('vehicles')->insertGetId(['VehicleName' => 'VITO 1', 'VehicleLicence' => 'IKE', 'Passengers' => 8], 'VehicleID');
+        $driver = DB::table('drivers')->insertGetId(['Fullname' => 'Nikos Papas', 'Active' => 1], 'DriverID');
+        DB::table('vehicle_assignments')->insert(['VehicleID' => $van, 'DriverID' => $driver, 'AssignmentDate' => Carbon::today()]);
+        $viator = DB::table('counterparties')->insertGetId(['CounterShortName' => 'Viator', 'SupplierName' => 'Viator', 'IsSupplier' => 1], 'CID');
+        DB::table('transfers')->update(['cID_Customer' => $viator]);
+        $base = ['ImportDate' => Carbon::today(), 'TransferDate' => Carbon::today(), 'cID_Customer' => $viator, 'LeadName' => 'Secret Person'];
+        DB::table('transfers')->insert($base + ['TransferTime' => '12:00', 'TransferType' => 'Tour', 'From' => 'Hotel', 'To' => 'Delphi', 'Status' => 'Completed', 'Pax' => 4,
+            'SalePrice' => 400, 'PurchasePrice' => 0, 'CoachCompanyID' => 'VITO 1', 'Assistant' => 'TBA', 'TobeInvoiced' => 'Τιμολόγιο', 'InvoicedIssued' => '', 'PriceRcvd' => 100]);
+        DB::table('transfers')->insert($base + ['TransferTime' => '18:00', 'TransferType' => 'Departure', 'From' => 'Hotel', 'To' => 'Airport', 'Status' => 'Cancelled', 'Pax' => 2, 'SalePrice' => 50]);
+        DB::table('transfers')->insert(['TransferDate' => Carbon::today()->subYear()] + $base + ['TransferTime' => '09:00', 'TransferType' => 'Arrival', 'From' => 'Airport', 'To' => 'Hotel', 'Status' => 'Completed', 'Pax' => 2, 'SalePrice' => 100]);
+    }
+
+    public function test_day_briefing(): void
+    {
+        $this->seedDay();
+        $answer = $this->tool('day_briefing');
+        $this->assertFalse($answer['error'], json_encode($answer));
+        $data = $answer['data'];
+
+        $this->assertSame(Carbon::today()->toDateString(), $data['date']);
+        $this->assertSame(['jobs' => 2, 'pax' => 7, 'sales' => 455, 'completed' => 1, 'cancelled' => 1], array_intersect_key($data['totals'], array_flip(['jobs', 'pax', 'sales', 'completed', 'cancelled'])));
+        $this->assertCount(1, $data['attention']['no_vehicle']);
+        $this->assertCount(1, $data['attention']['tours_without_guide']);
+        $this->assertSame('Nikos Papas', $data['vehicles'][0]['driver']);
+        $this->assertTrue($data['vehicles'][0]['own']);
+        $this->assertStringEndsWith('/admin/transfers/'.$data['jobs'][0]['id'].'/edit', $data['jobs'][0]['link']);
+        // Phones in notes and names never come out.
+        $text = json_encode($data, JSON_UNESCAPED_UNICODE);
+        $this->assertStringNotContainsString('Secret Person', $text);
+        $this->assertStringNotContainsString('Smith', $text);
+        $this->assertStringNotContainsString('6944', $text);
+    }
+
+    public function test_kpis_compare_and_breakdown(): void
+    {
+        $this->seedDay();
+        $year = Carbon::today()->year;
+        $answer = $this->tool('kpis', ['from' => Carbon::today()->toDateString(), 'to' => Carbon::today()->toDateString(), 'compare' => 'last_year', 'group_by' => 'customer']);
+        $this->assertFalse($answer['error'], json_encode($answer));
+        $data = $answer['data'];
+        $this->assertSame(2, $data['totals']['jobs']);
+        $this->assertEquals(455, $data['totals']['sales']);
+        $this->assertEquals(400, $data['totals']['income']); // completed only: 400 − 0
+        $this->assertEquals(300, $data['totals']['receivables']);
+        $this->assertSame(1, $data['totals']['cancelled']);
+        $this->assertEquals(100, $data['compared_with']['totals']['sales']);
+        $this->assertEquals(355.0, $data['compared_with']['change_percent']['sales']);
+        $this->assertSame('Viator', $data['by_customer'][0]['group']);
+
+        $this->assertTrue($this->tool('kpis', ['from' => 'yesterday', 'to' => $year.'-12-31'])['error']);
+    }
+
+    public function test_unassigned_invoicing_fleet_and_customer(): void
+    {
+        $this->seedDay();
+        $this->assertSame(1, $this->tool('unassigned')['data']['count']);
+
+        $invoice = $this->tool('to_invoice')['data'];
+        $this->assertSame(2, $invoice['documents_not_issued']['jobs']); // today's tour + last year's arrival
+        $this->assertSame('Viator', $invoice['documents_not_issued']['per_customer'][0]['customer']);
+        $this->assertEquals(400, $invoice['receivables']['total']);
+
+        $fleet = $this->tool('fleet_usage')['data'];
+        $this->assertSame('VITO 1', $fleet['own_vehicles'][0]['vehicle']);
+        $this->assertSame(1, $fleet['without_vehicle']);
+
+        $customer = $this->tool('customer_report', ['customer' => 'viat'])['data'];
+        $this->assertSame('Viator', $customer['customer']['name']);
+        $this->assertEquals(400, $customer['owed_by_customer']);
+        $this->assertTrue($this->tool('customer_report', ['customer' => 'zzzz'])['error']);
+    }
+
+    public function test_prompts_glossary_and_links(): void
+    {
+        $prompts = $this->rpc('prompts/list')->assertOk()->json('result.prompts');
+        $this->assertContains('enimerosi-imeras', array_column($prompts, 'name'));
+        $this->assertContains('Ενημέρωση ημέρας', array_column($prompts, 'title'));
+
+        $text = $this->rpc('prompts/get', ['name' => 'pelatis', 'arguments' => ['customer' => 'Viator']])->assertOk()->json('result.messages.0.content.text');
+        $this->assertStringContainsString('«Viator»', $text);
+        $this->assertStringContainsString('customer_report', $text);
+        $this->rpc('prompts/get', ['name' => 'nope'])->assertJsonPath('error.code', -32602);
+
+        $this->assertSame('business://glossary', $this->rpc('resources/list')->json('result.resources.0.uri'));
+        $glossary = $this->rpc('resources/read', ['uri' => 'business://glossary'])->json('result.contents.0.text');
+        $this->assertStringContainsString(config('business.name'), $glossary);
+        $this->assertStringContainsString('CoachCompanyID', $this->tool('glossary')['data']['glossary']);
+
+        $sql = $this->tool('run_sql', ['sql' => 'SELECT TransferID FROM transfers']);
+        $id = (string) $sql['data']['rows'][0][0];
+        $this->assertStringEndsWith('/admin/transfers/'.$id.'/edit', $sql['data']['transfer_links'][$id]);
     }
 }
