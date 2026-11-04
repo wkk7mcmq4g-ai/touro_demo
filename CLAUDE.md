@@ -37,6 +37,8 @@ Laravel 13 + Filament 5 rebuild of the PHPRunner app `Touro_MyAT_v2026`. It runs
   PHPRunner keeps working. Never select blob columns in lists.
 - **No outside calls**: no font CDNs, no ui-avatars (local initials avatar), nothing that sends staff or
   customer data to third parties.
+  The one door out is the read-only MCP at `/mcp` (`docs/mcp.md`): off unless `MCP_TOKEN` is set,
+  personal columns masked (`config/mcp.php`); keep new personal columns in its `hidden_columns`.
 - **No secrets in git.** Elorus/Telegram/SMTP credentials go in `.env`.
 - **Business identity is config, not code.** Names, ΜΗ.Τ.Ε., contact details, colours, logo files and
   voucher images come from `config/business.php` / `.env` (`BUSINESS_*`); voucher pages write them as
