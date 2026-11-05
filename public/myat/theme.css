@@ -140,6 +140,14 @@
     scrollbar-color: rgb(255 255 255 / 0.15) transparent;
 }
 
+/* Collapsed sidebar (desktop): Filament 5.11 centres a 2.5rem column of icons itself, with no
+   side padding; ours above would squeeze it (the active icon got cut). */
+@media (min-width: 1024px) {
+    .fi-body-has-sidebar-collapsible-on-desktop .fi-sidebar:not(.fi-sidebar-open) .fi-sidebar-nav {
+        padding-inline: 0;
+    }
+}
+
 .fi-sidebar-group-label {
     font-size: 0.75rem;
     font-weight: 700;
