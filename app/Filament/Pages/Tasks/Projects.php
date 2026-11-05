@@ -61,7 +61,7 @@ class Projects extends Page
                 ->group(static::getNavigationGroup())
                 ->parentItem(static::class)
                 ->url($url)
-                ->isActiveWhen(fn (): bool => \Filament\Support\original_request()->routeIs(ProjectBoard::getRouteName()) && (int) \Filament\Support\original_request()->route('project') === (int) $p->ID);
+                ->activeWhen(fn (): bool => \Filament\Support\original_request()->routeIs(ProjectBoard::getRouteName()) && (int) \Filament\Support\original_request()->route('project') === (int) $p->ID);
         }
 
         return $items;

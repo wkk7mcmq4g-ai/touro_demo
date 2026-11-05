@@ -44,7 +44,7 @@ class LoadFormTabs
             ->schema([
                 Livewire::make($manager, fn (?Model $record): array => ['ownerRecord' => $record, 'pageClass' => $pageClass, ...$manager::getDefaultProperties()])
                     ->key($manager)
-                    ->lazy(),
+                    ->lazyLoaded(),
             ]);
 
         return Tabs::make('load')

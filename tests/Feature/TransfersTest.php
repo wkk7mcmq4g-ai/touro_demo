@@ -232,16 +232,17 @@ class TransfersTest extends TestCase
         $this->assertSame('b', $transfer->fresh()->Notes);
 
         // Back to the list the user came from, with its tab and search.
+        // (previousUrl is locked since Filament 5.11: it comes from the page the user was on.)
+        session()->setPreviousUrl($list.'?tab=today&search=x');
         Livewire::test(EditTransfer::class, ['record' => $transfer->getKey()])
-            ->set('previousUrl', $list.'?tab=today&search=x')
             ->fillForm(['Notes' => 'c'])
             ->call('saveAndBack')
             ->assertRedirect($list.'?tab=today&search=x');
         $this->assertSame('c', $transfer->fresh()->Notes);
 
         // Came from elsewhere (e.g. the create page): the plain list.
+        session()->setPreviousUrl(TransferResource::getUrl('create'));
         Livewire::test(EditTransfer::class, ['record' => $transfer->getKey()])
-            ->set('previousUrl', TransferResource::getUrl('create'))
             ->call('saveAndBack')
             ->assertRedirect($list);
 
