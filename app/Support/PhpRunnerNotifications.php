@@ -13,7 +13,7 @@ class PhpRunnerNotifications
 {
     public static function toGroup(string $group, string $title, string $message, string $url, string $icon = 'glyphicon-info-sign', int $expireMinutes = 1440): void
     {
-        $usernames = DB::table('MyAthensTransfersAPP_users')
+        $usernames = DB::table((string) config('auth.legacy_users_table'))
             ->where('groupid', $group)
             ->pluck('username');
 

@@ -30,6 +30,12 @@ class User extends Authenticatable implements FilamentUser, HasName
 
     protected $table = 'MyAthensTransfersAPP_users';
 
+    /** The real users table, or the copy set in LEGACY_USERS_TABLE (config/auth.php) in an emergency. */
+    public function getTable(): string
+    {
+        return (string) config('auth.legacy_users_table', $this->table);
+    }
+
     protected $primaryKey = 'ID';
 
     public $timestamps = false;

@@ -19,7 +19,7 @@ class LogAccess
         ActivityLog::quietly(function () use ($event): void {
             $this->write($event->user?->username, 'In');
 
-            DB::table('MyAthensTransfersAPP_users')
+            DB::table((string) config('auth.legacy_users_table'))
                 ->where('ID', $event->user?->getAuthIdentifier())
                 ->update(['LastLoginDateTime' => now()]);
         });

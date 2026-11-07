@@ -5,6 +5,13 @@ use App\Models\User;
 return [
 
     /*
+     * The PHPRunner users table logins are read from. Only for emergencies: LEGACY_USERS_TABLE can
+     * point the app at a copy (e.g. MyAthensTransfersAPP_users_copy) while the real table is locked.
+     */
+    'legacy_users_table' => env('LEGACY_USERS_TABLE', 'MyAthensTransfersAPP_users'),
+
+
+    /*
     |--------------------------------------------------------------------------
     | Authentication Defaults
     |--------------------------------------------------------------------------
