@@ -22,7 +22,6 @@ use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\TimePicker;
 use Filament\Forms\Components\ToggleButtons;
 use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Grid;
@@ -358,13 +357,13 @@ class TransferForm
                     $shown('Ημερομηνία έναρξης', 'Voucher_Start_Date_Calc', 'd/m/Y'),
                     $shown('Ώρα έναρξης', 'Voucher_Start_StartTime_Calc', 'H:i'),
                     DatePicker::make('Voucher_StartDt')->label('Ημερομηνία έναρξης New'),
-                    TimePicker::make('Voucher_StartTime')->label('Ώρα έναρξης New')->seconds(false),
+                    self::typedTime('Voucher_StartTime', 'Ώρα έναρξης New'),
                 ]),
                 self::section('End', ['default' => 2])->schema([
                     $shown('Ημερομηνία λήξης', 'Voucher_End_Date_Calc', 'd/m/Y'),
                     $shown('Ώρα λήξης', 'Voucher_End_Time_Calc', 'H:i'),
                     DatePicker::make('Voucher_EndDt')->label('Ημερομηνία λήξης New'),
-                    TimePicker::make('Voucher_EndTime')->label('Ώρα λήξης New')->seconds(false),
+                    self::typedTime('Voucher_EndTime', 'Ώρα λήξης New'),
                 ]),
             ]),
         ];
@@ -408,5 +407,32 @@ class TransferForm
                 $fail($error);
             }
         };
+    }
+
+    /**
+     * A time typed as text (George, 2026-11-15: the time picker could not be typed in and showed
+     * today's date with the time). «130», «1.30» or «01:30» become 01:30 when the box is left;
+     * empty = NULL (the column is TIME).
+     */
+    private static function typedTime(string $name, string $label): TextInput
+    {
+        return TextInput::make($name)->label($label)
+            ->placeholder('ΩΩ:ΛΛ')
+            ->maxLength(8)
+            ->extraInputAttributes(['inputmode' => 'numeric', 'autocomplete' => 'off'])
+            ->formatStateUsing(fn ($state): ?string => filled($state) ? substr((string) $state, 0, 5) : null)
+            ->live(onBlur: true)
+            ->afterStateUpdated(function (Set $set, $state) use ($name): void {
+                $time = TransferRules::clockTime($state);
+                if ($time !== null) {
+                    $set($name, $time === '' ? null : $time);
+                }
+            })
+            ->rule(fn (): Closure => function (string $attribute, $value, Closure $fail): void {
+                if (TransferRules::clockTime($value) === null) {
+                    $fail('Η ώρα γράφεται ΩΩ:ΛΛ, π.χ. 01:30');
+                }
+            })
+            ->dehydrateStateUsing(fn ($state): ?string => ($time = TransferRules::clockTime($state)) ? $time.':00' : null);
     }
 }

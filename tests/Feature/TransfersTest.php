@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Filament\Resources\Transfers\Pages\CreateTransfer;
 use App\Filament\Resources\Transfers\Pages\EditTransfer;
-use App\Filament\Resources\Transfers\TransferResource;
 use App\Filament\Resources\Transfers\Pages\ListTransfers;
 use App\Filament\Resources\Transfers\RelationManagers\ChargesRelationManager;
 use App\Filament\Resources\Transfers\RelationManagers\CommsRelationManager;
@@ -14,16 +13,23 @@ use App\Filament\Resources\Transfers\RelationManagers\NotesRelationManager;
 use App\Filament\Resources\Transfers\RelationManagers\PriceLinesRelationManager;
 use App\Filament\Resources\Transfers\RelationManagers\TaxiFilesRelationManager;
 use App\Filament\Resources\Transfers\Tables\TransfersTable;
+use App\Filament\Resources\Transfers\TransferResource;
 use App\Filament\Resources\Transfers\Widgets\TransferTotals;
 use App\Models\MyatTransfersFile;
 use App\Models\Transfer;
 use App\Models\TransferCharge;
+use App\Support\TextLimits;
+use App\Support\TransferCellEdit;
+use App\Support\TransferRules;
+use App\Support\UserSetting;
 use Filament\Actions\Testing\TestAction;
+use Filament\Facades\Filament;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Once;
 use Livewire\Livewire;
-use App\Support\TransferCellEdit;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class TransfersTest extends TestCase
@@ -217,6 +223,28 @@ class TransfersTest extends TestCase
         $this->assertEquals(7, $transfer->Expense);
     }
 
+    public function test_voucher_times_are_typed(): void
+    {
+        $this->actingAs($this->makeLegacyUser('Entry'));
+        $transfer = $this->transfer(['Voucher_StartTime' => '09:15:00']);
+
+        foreach (['13:05' => '13:05', '1:05' => '01:05', '1.30' => '01:30', '130' => '01:30', '1305' => '13:05', '7' => '07:00', '' => ''] as $typed => $time) {
+            $this->assertSame($time, TransferRules::clockTime($typed), $typed);
+        }
+        foreach (['25:00', '12:60', 'abc', '12345'] as $wrong) {
+            $this->assertNull(TransferRules::clockTime($wrong), $wrong);
+        }
+
+        $form = Livewire::test(EditTransfer::class, ['record' => $transfer->getKey()])
+            ->assertSchemaStateSet(['Voucher_StartTime' => '09:15']);
+        $form->fillForm(['Voucher_StartTime' => '1x'])->call('save')->assertHasFormErrors(['Voucher_StartTime']);
+        $form->fillForm(['Voucher_StartTime' => '130', 'Voucher_EndTime' => '2.45'])->call('save')->assertHasNoFormErrors();
+        $this->assertSame(['01:30:00', '02:45:00'], [$transfer->fresh()->getRawOriginal('Voucher_StartTime'), $transfer->fresh()->getRawOriginal('Voucher_EndTime')]);
+
+        $form->fillForm(['Voucher_EndTime' => ''])->call('save')->assertHasNoFormErrors();
+        $this->assertNull($transfer->fresh()->getRawOriginal('Voucher_EndTime'));
+    }
+
     public function test_save_stays_and_save_and_back_returns_to_the_list(): void
     {
         $this->actingAs($this->makeLegacyUser('Entry'));
@@ -320,7 +348,7 @@ class TransfersTest extends TestCase
         // Only the editable fields, only for users who may edit transfers.
         Livewire::test(ListTransfers::class)->call('saveTransferCell', $transfer->getKey(), 'LeadName', 'X')->assertStatus(422);
         $this->actingAs($this->makeLegacyUser('Drivers'));
-        $this->assertSame([], \App\Support\TransferCellEdit::cellAttributes($transfer, 'Status'));
+        $this->assertSame([], TransferCellEdit::cellAttributes($transfer, 'Status'));
     }
 
     public function test_bulk_change_of_coach_and_status(): void
@@ -384,7 +412,7 @@ class TransfersTest extends TestCase
         $this->actingAs($this->makeLegacyUser('Entry'));
         $this->assertArrayNotHasKey('SalePrice', TransferCellEdit::bulkFields());
         $this->assertArrayHasKey('CarTypeID', TransferCellEdit::bulkFields());
-        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        $this->expectException(HttpException::class);
         TransferCellEdit::save((int) $group[0]->getKey(), 'SalePrice', '10');
     }
 
@@ -407,7 +435,7 @@ class TransfersTest extends TestCase
         $this->assertSame('Athens Airport → Hotel Grande Bretagne', $first->details['Διαδρομή']);
 
         // Ctrl/⌘+K opens the search box from any screen.
-        $this->assertSame(['command+k', 'ctrl+k'], \Filament\Facades\Filament::getPanel('admin')->getGlobalSearchKeyBindings());
+        $this->assertSame(['command+k', 'ctrl+k'], Filament::getPanel('admin')->getGlobalSearchKeyBindings());
     }
 
     public function test_driver_column_wider_search_and_review_link_as_in_phprunner(): void
@@ -457,21 +485,21 @@ class TransfersTest extends TestCase
         $user = $this->makeLegacyUser('Entry');
         $this->actingAs($user);
 
-        $this->assertSame(25, \App\Support\TextLimits::for('To'));
+        $this->assertSame(25, TextLimits::for('To'));
         $column = fn () => Livewire::test(ListTransfers::class)->instance()->getTable()->getColumn('To');
         $this->assertSame([25, false], [$column()->getCharacterLimit(), $column()->canWrap()]);
 
         Livewire::test(ListTransfers::class)
-            ->callAction('textLimits', data: array_merge(\App\Support\TextLimits::all(), ['To' => 0, 'From' => 10]))
+            ->callAction('textLimits', data: array_merge(TextLimits::all(), ['To' => 0, 'From' => 10]))
             ->assertHasNoActionErrors()->assertNotified('Αποθηκεύτηκε το μήκος κειμένου');
-        \Illuminate\Support\Once::flush();
-        $this->assertSame(['From' => 10, 'To' => 0], \App\Support\UserSetting::get(\App\Support\TextLimits::SETTING), 'only changes from the defaults are kept');
+        Once::flush();
+        $this->assertSame(['From' => 10, 'To' => 0], UserSetting::get(TextLimits::SETTING), 'only changes from the defaults are kept');
         $this->assertSame([null, true], [$column()->getCharacterLimit(), $column()->canWrap()], '0 = the whole text');
         $this->assertSame(10, Livewire::test(ListTransfers::class)->instance()->getTable()->getColumn('From')->getCharacterLimit());
 
-        \App\Support\TextLimits::save([]);
-        \Illuminate\Support\Once::flush();
-        $this->assertSame(25, \App\Support\TextLimits::for('To'));
+        TextLimits::save([]);
+        Once::flush();
+        $this->assertSame(25, TextLimits::for('To'));
     }
 
     public function test_return_trip_in_one_step(): void
