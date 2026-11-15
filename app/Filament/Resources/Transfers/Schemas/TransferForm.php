@@ -411,23 +411,21 @@ class TransferForm
 
     /**
      * A time typed as text (George, 2026-11-15: the time picker could not be typed in and showed
-     * today's date with the time). «130», «1.30» or «01:30» become 01:30 when the box is left;
-     * empty = NULL (the column is TIME).
+     * today's date with the time). «130», «1.30» or «01:30» become 01:30 as soon as the box is left,
+     * in the browser (a server round trip on this big form took seconds); the server applies the
+     * same rule on save (`TransferRules::clockTime`). Empty = NULL (the column is TIME).
      */
     private static function typedTime(string $name, string $label): TextInput
     {
         return TextInput::make($name)->label($label)
             ->placeholder('ΩΩ:ΛΛ')
             ->maxLength(8)
-            ->extraInputAttributes(['inputmode' => 'numeric', 'autocomplete' => 'off'])
+            ->extraInputAttributes([
+                'inputmode' => 'numeric',
+                'autocomplete' => 'off',
+                'x-on:blur' => self::CLOCK_JS,
+            ])
             ->formatStateUsing(fn ($state): ?string => filled($state) ? substr((string) $state, 0, 5) : null)
-            ->live(onBlur: true)
-            ->afterStateUpdated(function (Set $set, $state) use ($name): void {
-                $time = TransferRules::clockTime($state);
-                if ($time !== null) {
-                    $set($name, $time === '' ? null : $time);
-                }
-            })
             ->rule(fn (): Closure => function (string $attribute, $value, Closure $fail): void {
                 if (TransferRules::clockTime($value) === null) {
                     $fail('Η ώρα γράφεται ΩΩ:ΛΛ, π.χ. 01:30');
@@ -435,4 +433,15 @@ class TransferForm
             })
             ->dehydrateStateUsing(fn ($state): ?string => ($time = TransferRules::clockTime($state)) ? $time.':00' : null);
     }
+
+    /** `TransferRules::clockTime()` in the browser: rewrites the box, then tells Livewire. */
+    private const CLOCK_JS = <<<'JS'
+        let v = $el.value.trim(), m = v.match(/^(\d{1,2})[:.\s](\d{2})(?::\d{2})?$/), h, i;
+        if (m) { h = +m[1]; i = +m[2]; }
+        else if (/^\d{1,4}$/.test(v)) { h = v.length <= 2 ? +v : +v.slice(0, -2); i = v.length <= 2 ? 0 : +v.slice(-2); }
+        if (h !== undefined && h < 24 && i < 60) {
+            const t = String(h).padStart(2, '0') + ':' + String(i).padStart(2, '0');
+            if (t !== v) { $el.value = t; $el.dispatchEvent(new Event('input', { bubbles: true })); }
+        }
+        JS;
 }
