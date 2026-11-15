@@ -13,6 +13,7 @@ use App\Models\Transfer;
 use App\Support\PhpRunnerLayouts;
 use App\Support\TextLimits;
 use App\Support\TransferViews;
+use App\Support\UserSetting;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
@@ -49,6 +50,23 @@ class ListTransfers extends ListRecords
     public function getHeaderWidgetsColumns(): int|array
     {
         return 1;
+    }
+
+    /**
+     * «Συμπαγής» view (George, 2026-11-15: more rows on the screen): lower rows, smaller text, the
+     * totals as one line next to the tabs, no breadcrumb. On by default; each user can switch back
+     * to the roomy view (UserSetting, `false` = roomy). CSS in theme.css «Compact transfers list».
+     */
+    public const COMPACT = 'myat.transfers.compact';
+
+    public static function isCompact(): bool
+    {
+        return once(fn (): bool => UserSetting::get(self::COMPACT, true) !== false);
+    }
+
+    public function getExtraBodyAttributes(): array
+    {
+        return self::isCompact() ? ['class' => 'myat-compact'] : [];
     }
 
     /** Use the whole screen: the list has PHPRunner's 57 columns. */
@@ -156,6 +174,17 @@ class ListTransfers extends ListRecords
                 ->color('gray')
                 ->tooltip('Drag the edge of a column title to resize it; double-click the edge to reset that column.')
                 ->alpineClickHandler('window.myatResetColumnWidths?.()'),
+            Action::make('density')
+                ->label(fn (): string => self::isCompact() ? 'Κανονική προβολή' : 'Συμπαγής προβολή')
+                ->icon(fn () => self::isCompact() ? Heroicon::OutlinedArrowsPointingOut : Heroicon::OutlinedArrowsPointingIn)
+                ->color('gray')
+                ->iconButton()
+                ->tooltip(fn (): string => (self::isCompact() ? 'Κανονική προβολή' : 'Συμπαγής προβολή').' — πόσες γραμμές χωράνε στην οθόνη· μόνο για εσάς')
+                ->action(function (): void {
+                    UserSetting::put(self::COMPACT, self::isCompact() ? false : null);
+                    Once::flush();
+                    $this->redirect(static::getUrl(['tab' => $this->activeTab]));
+                }),
             // How many characters the long text columns show, per user (TextLimits).
             Action::make('textLimits')
                 ->label('Μήκος κειμένου')

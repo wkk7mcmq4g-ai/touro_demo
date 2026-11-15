@@ -502,6 +502,25 @@ class TransfersTest extends TestCase
         $this->assertSame(25, TextLimits::for('To'));
     }
 
+    public function test_compact_view_is_on_by_default_and_switches_per_user(): void
+    {
+        $this->actingAs($this->makeLegacyUser('Entry'));
+
+        $this->get(TransferResource::getUrl('index'))->assertOk()
+            ->assertSee('myat-compact', false)->assertSee('myat-totals-line', false)->assertSee('Κανονική προβολή');
+
+        Livewire::test(ListTransfers::class)->callAction('density')->assertRedirect();
+        Once::flush();
+        $this->assertFalse(UserSetting::get(ListTransfers::COMPACT));
+        $this->get(TransferResource::getUrl('index'))->assertOk()
+            ->assertDontSee('myat-compact', false)->assertSee('Συμπαγής προβολή');
+
+        Livewire::test(ListTransfers::class)->callAction('density');
+        Once::flush();
+        $this->assertNull(UserSetting::get(ListTransfers::COMPACT), 'back to the default: nothing kept');
+        $this->assertTrue(ListTransfers::isCompact());
+    }
+
     public function test_return_trip_in_one_step(): void
     {
         $this->actingAs($this->makeLegacyUser('Entry'));

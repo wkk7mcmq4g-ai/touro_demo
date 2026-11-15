@@ -26,6 +26,15 @@
             <div class="myat-totals-strip is-static"><span><strong>{{ number_format($jobs, 0, ',', '.') }}</strong> transfers</span></div>
         @endif
 
+        {{-- Compact view on a computer: everything on one slim line (CSS «Compact transfers list»). --}}
+        <div class="myat-totals-line" role="group" aria-label="Σύνολα της λίστας">
+            <span><strong>{{ number_format($jobs, 0, ',', '.') }}</strong> transfers</span>
+            @foreach ($money as $label => $value)
+                <span class="myat-totals-strip-sep" aria-hidden="true">·</span>
+                <span>{{ $label }} <strong>{{ $eur($value) }}</strong></span>
+            @endforeach
+        </div>
+
         <div class="myat-totals" id="myat-totals-grid" role="group" aria-label="Σύνολα της λίστας">
             <div class="myat-total">
                 <span class="myat-total-label">Transfers</span>

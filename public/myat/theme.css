@@ -4215,3 +4215,137 @@ textarea.myat-cell-input { resize: vertical; min-height: 7rem; }
     border-color: #dc2626;
     box-shadow: 0 0 0 1px #dc2626;
 }
+
+/* ---------- Compact transfers list (ListTransfers::COMPACT, per user, on by default) ----------
+   Computers only: lower rows and smaller text, the totals as one slim line next to the tabs, no
+   breadcrumb. Phones and tablets keep their own layout (the slim strip of #12). */
+
+.myat-totals-line {
+    display: none;
+}
+
+@media (min-width: 1024px) {
+    body.myat-compact .fi-page-header-main-ctn {
+        padding-block: 0.75rem 0.6rem;
+        row-gap: 0.6rem;
+    }
+
+    body.myat-compact .fi-breadcrumbs {
+        display: none;
+    }
+
+    body.myat-compact .fi-header-heading {
+        font-size: 1.4rem;
+    }
+
+    /* totals line and tabs side by side, the table under them */
+    body.myat-compact .fi-page-content {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem 0;
+    }
+
+    body.myat-compact .fi-page-content > .fi-sc:first-child {
+        flex: 1 1 24rem;
+        min-width: 0;
+        margin-inline-end: 1rem;
+    }
+
+    body.myat-compact .fi-page-content > .fi-sc:nth-child(2) {
+        display: contents;
+    }
+
+    body.myat-compact .fi-page-content > .fi-sc:nth-child(2) > .fi-grid-col:has(.fi-tabs) {
+        flex: 0 1 auto;
+    }
+
+    body.myat-compact .fi-page-content > .fi-sc:nth-child(2) > .fi-grid-col:has(.fi-ta) {
+        flex: 1 0 100%;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    body.myat-compact .fi-page-content > .fi-sc:nth-child(2) > .fi-sc-liberated {
+        flex: 0 0 0;
+    }
+
+    body.myat-compact .myat-totals {
+        display: none;
+    }
+
+    body.myat-compact .myat-totals-line {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.15rem 0.45rem;
+        padding: 0.4rem 0.9rem;
+        border-radius: 0.6rem;
+        font-size: 0.8rem;
+        font-variant-numeric: tabular-nums;
+        color: rgb(255 255 255 / 0.75);
+        background: linear-gradient(135deg, var(--myat-navy-light), var(--myat-navy-deep));
+    }
+
+    body.myat-compact .myat-totals-line strong {
+        font-weight: 800;
+        color: #fff;
+    }
+
+    body.myat-compact .myat-totals-line .myat-totals-strip-sep {
+        color: rgb(255 255 255 / 0.45);
+    }
+
+    body.myat-compact .fi-tabs {
+        margin: 0;
+        padding: 2px;
+    }
+
+    body.myat-compact .fi-tabs-item {
+        padding: 0.25rem 0.6rem;
+        font-size: 0.8rem;
+    }
+
+    /* the table */
+    body.myat-compact .fi-ta-header-toolbar {
+        padding: 0.4rem 0.75rem;
+    }
+
+    body.myat-compact .fi-ta-header-cell {
+        padding-block: 0.35rem;
+        font-size: 0.75rem;
+    }
+
+    body.myat-compact .fi-ta-row > td.fi-ta-cell {
+        padding-block: 0;
+    }
+
+    body.myat-compact .fi-ta-row > td.fi-ta-selection-cell,
+    body.myat-compact .fi-ta-row > td.fi-ta-actions-cell {
+        padding-block: 0.15rem;
+    }
+
+    body.myat-compact .fi-ta-row :is(.fi-ta-text, .fi-ta-color, .fi-ta-image) {
+        padding-block: 0.3rem;
+    }
+
+    body.myat-compact .fi-ta-row .fi-ta-icon {
+        padding-block: 0.1rem;
+    }
+
+    body.myat-compact .fi-ta-row :is(.fi-ta-text, .fi-ta-text-item) {
+        font-size: 0.8125rem;
+        line-height: 1.2rem;
+    }
+
+    body.myat-compact .fi-ta-row .fi-icon-btn {
+        width: 1.6rem;
+        height: 1.6rem;
+    }
+
+    body.myat-compact .fi-ta-summary-row,
+    body.myat-compact .fi-ta-footer,
+    body.myat-compact .fi-pagination {
+        font-size: 0.8rem;
+    }
+}
