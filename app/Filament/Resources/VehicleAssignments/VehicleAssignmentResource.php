@@ -130,7 +130,6 @@ class VehicleAssignmentResource extends Resource
                     ->placeholder('—')
                     ->rules(fn (VehicleAssignment $record): array => [self::once('VehicleID', 'DriverID', $record->AssignmentDate, $record, self::VEHICLE_TAKEN)])
                     ->disabled(fn (VehicleAssignment $record): bool => ! static::canEdit($record)),
-                TextColumn::make('Away')->label('Απουσία')->badge()->color('warning')->placeholder('—'),
             ])
             ->filters([
                 Filter::make('day')->schema([DatePicker::make('date')->label('Ημερομηνία')])
