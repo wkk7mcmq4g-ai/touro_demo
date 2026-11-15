@@ -23,7 +23,8 @@ class ListVehicleAssignments extends ListRecords
         return [CreateAction::make()];
     }
 
-    /** Σήμερα / Αύριο / Όλες, like the date buttons on Transfers; opens on today. */
+    /** Σήμερα / Αύριο / Όλες, like the date buttons on Transfers; opens on tomorrow (George, 2026-11-15:
+     * assignments are made for the next day). */
     public function getTabs(): array
     {
         $day = fn (string $label, Carbon $date): Tab => Tab::make($label)
@@ -39,6 +40,6 @@ class ListVehicleAssignments extends ListRecords
 
     public function getDefaultActiveTab(): string|int|null
     {
-        return 'today';
+        return 'tomorrow';
     }
 }

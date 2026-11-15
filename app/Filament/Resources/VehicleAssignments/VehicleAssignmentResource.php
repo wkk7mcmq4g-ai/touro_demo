@@ -18,6 +18,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\SelectColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
@@ -52,6 +53,10 @@ class VehicleAssignmentResource extends Resource
 
     protected static ?string $modelLabel = 'assignment';
 
+    private const DRIVER_TAKEN = 'Ο οδηγός έχει ανατεθεί σε άλλο όχημα';
+
+    private const VEHICLE_TAKEN = 'Το όχημα έχει ανατεθεί σε άλλον οδηγό';
+
     private const AWAY = ['ΑΔΕΙΑ' => 'ΑΔΕΙΑ', 'ΡΕΠΟ' => 'ΡΕΠΟ', 'ΑΡΡΩΣΤΟΣ' => 'ΑΡΡΩΣΤΟΣ'];
 
     /** Vehicles that can be assigned (PHPRunner: not sold, rental or private). */
@@ -65,18 +70,17 @@ class VehicleAssignmentResource extends Resource
         return $schema->columns(2)->components([
             DatePicker::make('AssignmentDate')->label('Ημερομηνία')->default(now())->required(),
             Select::make('DriverID')->label('Οδηγός')->options(fn (): array => Lookups::drivers(activeOnly: true))->searchable()->required()
-                ->rules([fn (Get $get, ?VehicleAssignment $record): Closure => self::once('DriverID', 'VehicleID', $get, $record, 'Ο οδηγός έχει ανατεθεί σε άλλο όχημα')]),
+                ->rules([fn (Get $get, ?VehicleAssignment $record): Closure => self::once('DriverID', 'VehicleID', $get('AssignmentDate'), $record, self::DRIVER_TAKEN)]),
             Select::make('VehicleID')->label('Όχημα')->options(fn (): array => self::vehicles())->searchable()
-                ->rules([fn (Get $get, ?VehicleAssignment $record): Closure => self::once('VehicleID', 'DriverID', $get, $record, 'Το όχημα έχει ανατεθεί σε άλλον οδηγό')]),
+                ->rules([fn (Get $get, ?VehicleAssignment $record): Closure => self::once('VehicleID', 'DriverID', $get('AssignmentDate'), $record, self::VEHICLE_TAKEN)]),
             Select::make('Away')->label('Απουσία')->options(self::AWAY)->placeholder('—'),
         ]);
     }
 
     /** PHPRunner's add rule: one vehicle per driver and one driver per vehicle per day. */
-    private static function once(string $column, string $other, Get $get, ?VehicleAssignment $record, string $message): Closure
+    private static function once(string $column, string $other, mixed $date, ?VehicleAssignment $record, string $message): Closure
     {
-        return function (string $attribute, $value, Closure $fail) use ($column, $other, $get, $record, $message): void {
-            $date = $get('AssignmentDate');
+        return function (string $attribute, $value, Closure $fail) use ($column, $other, $date, $record, $message): void {
             if (blank($value) || blank($date)) {
                 return;
             }
@@ -92,6 +96,21 @@ class VehicleAssignmentResource extends Resource
         };
     }
 
+    /**
+     * The choices, plus the row's current value when it is no longer among them (an inactive driver,
+     * a sold vehicle), so the cell still shows it.
+     *
+     * @param  array<int, string>  $choices
+     * @param  array<int, string>  $all
+     * @return array<int, string>
+     */
+    private static function withCurrent(array $choices, array $all, ?int $current): array
+    {
+        return $current !== null && ! isset($choices[$current]) && isset($all[$current])
+            ? $choices + [$current => $all[$current]]
+            : $choices;
+    }
+
     public static function table(Table $table): Table
     {
         return $table
@@ -100,8 +119,17 @@ class VehicleAssignmentResource extends Resource
             ->defaultSort('AssignmentDate', 'desc')
             ->columns([
                 TextColumn::make('AssignmentDate')->label('Ημερομηνία')->date('D d/m/Y')->sortable(),
-                TextColumn::make('DriverID')->label('Οδηγός')->formatStateUsing(fn ($state): ?string => Lookups::drivers()[$state] ?? null)->sortable(),
-                TextColumn::make('VehicleID')->label('Όχημα')->formatStateUsing(fn ($state): ?string => Lookups::vehicles()[$state] ?? null)->sortable(),
+                // Changed right in the list (same one-per-day rule as the form); read-only without edit rights.
+                SelectColumn::make('DriverID')->label('Οδηγός')->sortable()
+                    ->options(fn (VehicleAssignment $record): array => self::withCurrent(Lookups::drivers(activeOnly: true), Lookups::drivers(), $record->DriverID))
+                    ->selectablePlaceholder(false)
+                    ->rules(fn (VehicleAssignment $record): array => ['required', self::once('DriverID', 'VehicleID', $record->AssignmentDate, $record, self::DRIVER_TAKEN)])
+                    ->disabled(fn (VehicleAssignment $record): bool => ! static::canEdit($record)),
+                SelectColumn::make('VehicleID')->label('Όχημα')->sortable()
+                    ->options(fn (VehicleAssignment $record): array => self::withCurrent(self::vehicles(), Lookups::vehicles(), $record->VehicleID))
+                    ->placeholder('—')
+                    ->rules(fn (VehicleAssignment $record): array => [self::once('VehicleID', 'DriverID', $record->AssignmentDate, $record, self::VEHICLE_TAKEN)])
+                    ->disabled(fn (VehicleAssignment $record): bool => ! static::canEdit($record)),
                 TextColumn::make('Away')->label('Απουσία')->badge()->color('warning')->placeholder('—'),
             ])
             ->filters([

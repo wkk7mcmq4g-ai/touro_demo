@@ -4208,3 +4208,10 @@ textarea.myat-cell-input { resize: vertical; min-height: 7rem; }
 
 /* Column resize: a blue line on the edge being hovered (filament/tables/excel-and-widths). */
 .fi-ta-table th.fi-ta-header-cell.myat-col-edge { box-shadow:inset -3px 0 0 var(--myat-azure) !important; background-image:linear-gradient(to left, var(--myat-azure) 3px, transparent 3px) !important; }
+
+/* A change refused in an editable table cell (e.g. Ανάθεση: vehicle already taken that day):
+   red frame; the message shows on hover (Filament's tooltip). */
+.fi-ta-select .fi-input-wrp:has(select[aria-invalid="true"]) {
+    border-color: #dc2626;
+    box-shadow: 0 0 0 1px #dc2626;
+}

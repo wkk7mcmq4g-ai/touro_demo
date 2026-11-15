@@ -254,9 +254,36 @@ class FleetTest extends TestCase
         [$today, $tomorrow, $old] = [$mk(Carbon::today()), $mk(Carbon::tomorrow()), $mk(Carbon::today()->subDays(10))];
 
         Livewire::test(ListVehicleAssignments::class)
-            ->assertSet('activeTab', 'today')->assertSee('Σήμερα')->assertSee('Αύριο')->assertSee('Όλες')
-            ->assertCanSeeTableRecords([$today])->assertCanNotSeeTableRecords([$tomorrow, $old])
-            ->set('activeTab', 'tomorrow')->assertCanSeeTableRecords([$tomorrow])->assertCanNotSeeTableRecords([$today])
+            ->assertSet('activeTab', 'tomorrow')->assertSee('Σήμερα')->assertSee('Αύριο')->assertSee('Όλες')
+            ->assertCanSeeTableRecords([$tomorrow])->assertCanNotSeeTableRecords([$today, $old])
+            ->set('activeTab', 'today')->assertCanSeeTableRecords([$today])->assertCanNotSeeTableRecords([$tomorrow])
             ->set('activeTab', 'all')->assertCanSeeTableRecords([$today, $tomorrow, $old]);
+    }
+
+    public function test_driver_and_vehicle_change_in_the_list(): void
+    {
+        $v1 = DB::table('vehicles')->insertGetId(['VehicleName' => 'V1', 'VehicleLicence' => 'IKE'], 'VehicleID');
+        $v2 = DB::table('vehicles')->insertGetId(['VehicleName' => 'V2', 'VehicleLicence' => 'IKE'], 'VehicleID');
+        $v3 = DB::table('vehicles')->insertGetId(['VehicleName' => 'V3', 'VehicleLicence' => 'IKE'], 'VehicleID');
+        $d1 = DB::table('drivers')->insertGetId(['Fullname' => 'Nikos', 'Active' => 1], 'DriverID');
+        $d2 = DB::table('drivers')->insertGetId(['Fullname' => 'Kostas', 'Active' => 1], 'DriverID');
+        $d3 = DB::table('drivers')->insertGetId(['Fullname' => 'Giorgos', 'Active' => 1], 'DriverID');
+        $day = Carbon::tomorrow()->toDateString();
+        $a = DB::table('vehicle_assignments')->insertGetId(['VehicleID' => $v1, 'DriverID' => $d1, 'AssignmentDate' => $day], 'ID');
+        DB::table('vehicle_assignments')->insert(['VehicleID' => $v2, 'DriverID' => $d2, 'AssignmentDate' => $day]);
+
+        $list = Livewire::test(ListVehicleAssignments::class);
+
+        // Taken that day by the other row: refused, nothing saved.
+        $this->assertArrayHasKey('error', $list->instance()->updateTableColumnState('VehicleID', (string) $a, $v2));
+        $this->assertArrayHasKey('error', $list->instance()->updateTableColumnState('DriverID', (string) $a, $d2));
+        $this->assertArrayHasKey('error', $list->instance()->updateTableColumnState('DriverID', (string) $a, null));
+
+        // Free ones are saved; the vehicle may be emptied (Απουσία rows have none).
+        $list->instance()->updateTableColumnState('VehicleID', (string) $a, $v3);
+        $list->instance()->updateTableColumnState('DriverID', (string) $a, $d3);
+        $this->assertSame([$v3, $d3], [(int) DB::table('vehicle_assignments')->where('ID', $a)->value('VehicleID'), (int) DB::table('vehicle_assignments')->where('ID', $a)->value('DriverID')]);
+        $list->instance()->updateTableColumnState('VehicleID', (string) $a, null);
+        $this->assertNull(DB::table('vehicle_assignments')->where('ID', $a)->value('VehicleID'));
     }
 }
