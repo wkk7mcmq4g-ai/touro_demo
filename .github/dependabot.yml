@@ -25,6 +25,13 @@ updates:
     cooldown:
       default-days: 5
     open-pull-requests-limit: 5
+    # The server and the Package build run PHP 8.3: PHPUnit 13 and Symfony 8 need 8.4 (TTA's deploy
+    # broke on Symfony 8.1, 2026-11-15). Their major versions wait until the server moves to 8.4.
+    ignore:
+      - dependency-name: "phpunit/phpunit"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "symfony/*"
+        update-types: ["version-update:semver-major"]
     groups:
       php-packages:
         update-types:
