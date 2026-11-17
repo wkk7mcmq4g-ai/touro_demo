@@ -4,12 +4,13 @@ namespace App\Filament\Widgets\Dashboard;
 
 use App\Filament\Concerns\EditsTransferCells;
 use App\Filament\Pages\PartnerJobs;
-use App\Support\TransferCellEdit;
 use App\Filament\Resources\DailyTransfers\DailyTransfersResource;
+use App\Filament\Resources\DailyTransfers\Pages\ListDailyTransfers;
 use App\Filament\Resources\Transfers\TransferResource;
 use App\Filament\Resources\TransfersToSort\TransferToSortResource;
 use App\Models\DailyRecipient;
 use App\Support\DashboardData;
+use App\Support\TransferCellEdit;
 use Filament\Widgets\Widget;
 use Illuminate\Support\Carbon;
 use Throwable;
@@ -69,14 +70,21 @@ class NeedsAttention extends Widget
         }
         if (DailyTransfersResource::canAccess()) {
             try {
-                $unread = DailyRecipient::source()->where('SendStatus', '<>', 'Read')->count();
+                $unreadRows = DailyRecipient::source()->where('SendStatus', '<>', 'Read');
+                $unread = (clone $unreadRows)->count();
+                $firstDay = $unread > 0 ? (clone $unreadRows)->min('TransferDate') : null;
             } catch (Throwable $e) {
                 report($e);
                 $unread = null;
             }
             if ($unread !== null) {
                 $items[] = ['label' => 'Οδηγοί χωρίς επιβεβαίωση', 'hint' => 'Το πρόγραμμα της ημέρας δεν έχει διαβαστεί', 'count' => $unread,
-                    'tone' => 'violet', 'icon' => 'heroicon-o-paper-airplane', 'url' => DailyTransfersResource::getUrl()];
+                    'tone' => 'violet', 'icon' => 'heroicon-o-paper-airplane',
+                    // Straight to the first day that still has unread programmes, only those (George, 2026-11-17).
+                    'url' => DailyTransfersResource::getUrl('index', array_filter([
+                        'tab' => ListDailyTransfers::tabFor($firstDay),
+                        'filters' => $unread > 0 ? ['SendStatus' => ['values' => ['Not read']]] : null,
+                    ]))];
             }
         }
 

@@ -10,6 +10,7 @@ use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 
 class ListDailyTransfers extends ListRecords
 {
@@ -29,6 +30,17 @@ class ListDailyTransfers extends ListRecords
 
             return ["d{$i}" => Tab::make($label)->modifyQueryUsing(fn (Builder $query): Builder => $query->where('TransferDate', $day))];
         })->all();
+    }
+
+    /** The tab key of a day (`d0` = today … `d4`), or null when the day has no tab. */
+    public static function tabFor(mixed $day): ?string
+    {
+        if (blank($day)) {
+            return null;
+        }
+        $offset = (int) today()->diffInDays(Carbon::parse($day)->startOfDay(), false);
+
+        return $offset >= 0 && $offset <= 4 ? "d{$offset}" : null;
     }
 
     /** Opens on tomorrow: the day's programme is sent to the drivers the evening before (George, 2026-11-17). */

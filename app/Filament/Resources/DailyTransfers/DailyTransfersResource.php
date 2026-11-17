@@ -104,6 +104,8 @@ class DailyTransfersResource extends Resource
             ])
             ->filters([
                 SelectFilter::make('Type')->options(['Driver' => 'Drivers', 'Assistant' => 'Guides']),
+                // The Dashboard's «Οδηγοί χωρίς επιβεβαίωση» opens the list with «Not read».
+                SelectFilter::make('SendStatus')->label('Status')->options(['Read' => 'Read', 'Not read' => 'Not read']),
             ])
             ->recordActions([
                 Action::make('email')->label('Email')->icon(Heroicon::OutlinedEnvelope)

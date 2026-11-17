@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Filament\Resources\DailyTransfers\Pages\ListDailyTransfers;
 use App\Filament\Resources\Transfers\Actions\TransferActions;
+use App\Filament\Widgets\Dashboard\NeedsAttention;
 use App\Mail\DailyTransfers;
 use App\Models\DailyRecipient;
 use Filament\Actions\Testing\TestAction;
@@ -108,5 +109,25 @@ class DailyTransfersTest extends TestCase
     {
         $this->actingAs($this->makeLegacyUser('Entry'));
         $this->get('/admin/send-transfers')->assertForbidden();
+    }
+
+    public function test_dashboard_link_opens_the_first_unread_day_with_only_the_unread(): void
+    {
+        $this->assertSame(['d0', 'd1', 'd4', null, null, null], [
+            ListDailyTransfers::tabFor(Carbon::today()), ListDailyTransfers::tabFor(Carbon::tomorrow()->toDateString()),
+            ListDailyTransfers::tabFor(Carbon::today()->addDays(4)), ListDailyTransfers::tabFor(Carbon::today()->addDays(5)),
+            ListDailyTransfers::tabFor(Carbon::yesterday()), ListDailyTransfers::tabFor(null),
+        ]);
+
+        $this->driverWithJobs('Nikos', null, 1);
+        $this->driverWithJobs('Kostas', null, 1);
+        $kostas = DailyRecipient::source()->where('Fullname', 'Kostas')->firstOrFail();
+        Livewire::test(ListDailyTransfers::class)->set('activeTab', 'd0')->callAction(TestAction::make('read')->table($kostas));
+
+        $html = Livewire::test(NeedsAttention::class)->html();
+        $this->assertStringContainsString('send-transfers?tab=d0&amp;filters%5BSendStatus%5D%5Bvalues%5D%5B0%5D=Not%20read', $html);
+
+        Livewire::withQueryParams(['tab' => 'd0', 'filters' => ['SendStatus' => ['values' => ['Not read']]]])
+            ->test(ListDailyTransfers::class)->assertSee('Nikos')->assertDontSee('Kostas');
     }
 }
