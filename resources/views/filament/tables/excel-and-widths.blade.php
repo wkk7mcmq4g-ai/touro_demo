@@ -378,8 +378,17 @@
                 }
                 if (all.includes('__empty__')) html += `<label>${chk(['__empty__'])} (Κενά)</label>`;
             } else {
-                html = data.values.filter((x) => ! ql || String(x.label).toLowerCase().includes(ql))
-                    .map((x) => `<label>${chk([x.v])} ${esc(isDate && x.v !== '__empty__' ? x.v.split('-').reverse().join('/') : x.label)}</label>`).join('')
+                // Dates are searched as they are shown (dd/mm/yyyy, George 2026-11-17: «08/10» found
+                // nothing, only «10-08» did); «8/10», «08.10» and «08-10» work too.
+                const shown = (x) => isDate && x.v !== '__empty__' ? x.v.split('-').reverse().join('/') : String(x.label);
+                const qd = isDate ? ql.replace(/[.\-\s]/g, '/') : ql;
+                const hit = (x) => {
+                    if (! ql) return true;
+                    const t = shown(x).toLowerCase();
+                    return t.includes(qd) || (isDate && t.replace(/(^|\/)0(\d)/g, '$1$2').includes(qd));
+                };
+                html = data.values.filter(hit)
+                    .map((x) => `<label>${chk([x.v])} ${esc(shown(x))}</label>`).join('')
                     || '<div class="myat-xf-loading">Κανένα αποτέλεσμα</div>';
             }
             box.innerHTML = html;
