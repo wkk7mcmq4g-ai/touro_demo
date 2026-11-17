@@ -43,7 +43,10 @@ class DailyTransfersTest extends TestCase
         $this->driverWithJobs('Nikos', null, 2);
         $this->driverWithJobs('Kostas', null, 1);
 
-        $page = Livewire::test(ListDailyTransfers::class)->assertSee('Nikos')->assertSee('Kostas')
+        // Opens on tomorrow (George, 2026-11-17); these jobs are today's.
+        Livewire::test(ListDailyTransfers::class)->assertSet('activeTab', 'd1')->assertDontSee('Nikos');
+
+        $page = Livewire::test(ListDailyTransfers::class)->set('activeTab', 'd0')->assertSee('Nikos')->assertSee('Kostas')
             ->assertSeeHtml('data-myat-imm="enter"'); // full screen + zoom
         $recipients = DailyRecipient::source()->orderBy('Fullname')->get();
         $this->assertSame([1, 2], $recipients->pluck('Transfers')->all());
@@ -60,7 +63,7 @@ class DailyTransfersTest extends TestCase
         $this->driverWithJobs('Nikos', null, 1);
         $nikos = DailyRecipient::source()->firstOrFail();
 
-        Livewire::test(ListDailyTransfers::class)->callAction(TestAction::make('read')->table($nikos));
+        Livewire::test(ListDailyTransfers::class)->set('activeTab', 'd0')->callAction(TestAction::make('read')->table($nikos));
         $this->assertSame('Read', DailyRecipient::source()->firstOrFail()->SendStatus);
         $this->assertSame((int) $nikos->ID, (int) DB::table('emails_sent')->value('aID'));
     }
@@ -72,11 +75,11 @@ class DailyTransfersTest extends TestCase
         Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 77]])]);
 
         config(['services.telegram.enabled' => false]);
-        Livewire::test(ListDailyTransfers::class)->callAction([TestAction::make('sms')->table($nikos), TestAction::make('sendTelegram')]);
+        Livewire::test(ListDailyTransfers::class)->set('activeTab', 'd0')->callAction([TestAction::make('sms')->table($nikos), TestAction::make('sendTelegram')]);
         Http::assertNothingSent();
 
         config(['services.telegram.enabled' => true, 'services.telegram.token' => 'TEST']);
-        Livewire::test(ListDailyTransfers::class)->callAction([TestAction::make('sms')->table($nikos), TestAction::make('sendTelegram')]);
+        Livewire::test(ListDailyTransfers::class)->set('activeTab', 'd0')->callAction([TestAction::make('sms')->table($nikos), TestAction::make('sendTelegram')]);
         Http::assertSent(fn ($request) => $request['chat_id'] == 555 && str_contains($request['text'], 'Lead Nikos 0'));
         $this->assertSame([77, 'out'], [(int) DB::table('telegram_messages')->value('telegram_msg_id'), DB::table('telegram_messages')->value('direction')]);
     }
@@ -91,7 +94,7 @@ class DailyTransfersTest extends TestCase
         $this->assertStringContainsString('*Συνολικά Δρομολόγια:* 2', $sms['text']);
         $this->assertStringNotContainsString("\r", $sms['text']);
 
-        $page = Livewire::test(ListDailyTransfers::class)
+        $page = Livewire::test(ListDailyTransfers::class)->set('activeTab', 'd0')
             ->assertActionVisible(TestAction::make('sms')->table($nikos))
             ->assertActionHidden([TestAction::make('sms')->table($nikos), TestAction::make('sendTelegram')]) // no Telegram linked
             ->mountAction(TestAction::make('sms')->table($nikos))

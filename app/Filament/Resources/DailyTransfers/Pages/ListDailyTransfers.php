@@ -31,6 +31,12 @@ class ListDailyTransfers extends ListRecords
         })->all();
     }
 
+    /** Opens on tomorrow: the day's programme is sent to the drivers the evening before (George, 2026-11-17). */
+    public function getDefaultActiveTab(): string|int|null
+    {
+        return 'd1';
+    }
+
     /** PHPRunner "Επιστροφή". */
     protected function getHeaderActions(): array
     {
