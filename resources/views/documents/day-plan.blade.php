@@ -26,6 +26,7 @@
     .veh { margin-top: 3mm; page-break-inside: avoid; }
     .veh-h { padding: 3px 6px; background: #f3f4f6; border: 1px solid #e5e7eb; border-bottom: 0; font-weight: bold; font-size: 8.4pt; }
     .veh-h.none { background: #fef3c7; }
+    .veh-h.partner { background: #fce7f3; }
     .veh-h span { font-weight: normal; color: #6b7280; font-size: 7.4pt; }
     .veh-h .warn { color: #b45309; font-weight: bold; }
     table.jobs { width: 100%; border-collapse: collapse; table-layout: fixed; }
@@ -64,7 +65,7 @@
 @foreach ($rows as $row)
     @continue($row['jobs'] === [])
     <div class="veh">
-        <div class="veh-h {{ $row['kind'] === 'none' ? 'none' : '' }}">
+        <div class="veh-h {{ in_array($row['kind'], ['none', 'partner'], true) ? $row['kind'] : '' }}">
             {{ $row['name'] }}
             <span class="{{ ($row['noDriver'] ?? false) ? 'warn' : '' }}">· {{ $row['sub'] }} · {{ count($row['jobs']) }} δρομ.</span>
         </div>

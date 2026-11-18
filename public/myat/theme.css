@@ -3405,8 +3405,11 @@ html.myat-immersive .myat-day-sub {
 .dark .myat-tl-row { border-color:var(--gray-800); }
 .myat-tl-row.is-none { background:#fffbeb; }
 .dark .myat-tl-row.is-none { background:rgb(245 158 11 / .06); }
-.myat-tl-row.is-partner .myat-tl-label { background:var(--gray-50); }
-.dark .myat-tl-row.is-partner .myat-tl-label { background:var(--gray-800); }
+/* Partner (outside coach) rows: a soft pink (no job type uses it), so they stand apart from our own vehicles. */
+.myat-tl-row.is-partner { background:#fdf4f9; }
+.dark .myat-tl-row.is-partner { background:rgb(236 72 153 / .06); }
+.myat-tl-row.is-partner .myat-tl-label { background:#fce7f3; }
+.dark .myat-tl-row.is-partner .myat-tl-label { background:rgb(236 72 153 / .14); }
 .myat-tl-label { position:sticky; left:0; z-index:3; display:flex; flex-direction:column; justify-content:center; gap:.125rem; padding:.375rem .75rem; background:#fff; border-right:1px solid var(--gray-200); min-height:3.1rem; }
 .dark .myat-tl-label { background:var(--gray-900); border-color:var(--gray-700); }
 .myat-tl-row.is-none .myat-tl-label { background:#fef3c7; }
@@ -3476,6 +3479,8 @@ html.myat-tl-full .fi-main { padding-top:.5rem; }
 .myat-tl-card header { display:flex; align-items:center; justify-content:space-between; gap:.75rem; padding:.625rem .875rem; border-bottom:1px solid var(--gray-100); background:var(--gray-50); }
 .dark .myat-tl-card header { border-color:var(--gray-800); background:var(--gray-800); }
 .myat-tl-card.is-none header { background:#fef3c7; }
+.myat-tl-card.is-partner header { background:#fce7f3; }
+.dark .myat-tl-card.is-partner header { background:rgb(236 72 153 / .14); }
 .dark .myat-tl-card.is-none header { background:rgb(245 158 11 / .15); }
 .myat-tl-card h3 { font-size:.9375rem; font-weight:700; color:var(--gray-950); }
 .dark .myat-tl-card h3 { color:#fff; }
