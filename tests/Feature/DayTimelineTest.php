@@ -46,15 +46,34 @@ class DayTimelineTest extends TestCase
 
         $t = Livewire::test(DayTimeline::class)->assertOk()->assertSee('Ημερήσιο πλάνο')->instance()->timeline();
 
-        $this->assertSame(['', 'VITO 1', 'PARTNER BUS'], array_column($t['rows'], 'key')); // no sold vehicle
-        $this->assertSame('Nikos', $t['rows'][1]['sub']);
-        $this->assertSame(8, $t['rows'][1]['seats']);
+        // Busy vehicles by their first job (the partner's 08:00 tour before VITO 1's 09:00), no sold vehicle.
+        $this->assertSame(['', 'PARTNER BUS', 'VITO 1'], array_column($t['rows'], 'key'));
+        $this->assertSame('Nikos', $t['rows'][2]['sub']);
+        $this->assertSame(8, $t['rows'][2]['seats']);
         $jobs = collect($t['jobs'])->keyBy('id');
         $this->assertCount(4, $jobs); // not the cancelled one nor tomorrow's
         $this->assertSame([540, 630, true], [$jobs[$a]['start'], $jobs[$a]['end'], $jobs[$a]['estimated']]);
         $this->assertSame([480, 1080, false], [$jobs[$tour]['start'], $jobs[$tour]['end'], $jobs[$tour]['estimated']]); // tour: 10 hours
         $this->assertNull($jobs[$tbd]['start']);
         $this->assertSame(12, $jobs[$b]['pax']);
+    }
+
+    public function test_busy_vehicles_first_by_first_job_idle_ones_last(): void
+    {
+        DB::table('vehicles')->insert([
+            ['VehicleName' => 'AAA IDLE', 'VehicleLicence' => 'IKE'],
+            ['VehicleName' => 'MINI TBD', 'VehicleLicence' => 'IKE'],
+            ['VehicleName' => 'SPRINTER', 'VehicleLicence' => 'IKE'],
+        ]);
+        $this->job(['CoachCompanyID' => 'VITO 1', 'TransferTime' => '14:00']);
+        $this->job(['CoachCompanyID' => 'VITO 1', 'TransferTime' => '23:00']);
+        $this->job(['CoachCompanyID' => 'SPRINTER', 'TransferTime' => '06:30']);
+        $this->job(['CoachCompanyID' => 'MINI TBD', 'TransferTime' => 'TBD']);
+        $this->job(['CoachCompanyID' => 'PARTNER BUS', 'TransferTime' => '10:00']);
+
+        $rows = Livewire::test(DayTimeline::class)->instance()->timeline()['rows'];
+
+        $this->assertSame(['', 'SPRINTER', 'PARTNER BUS', 'VITO 1', 'MINI TBD', 'AAA IDLE'], array_column($rows, 'key'));
     }
 
     public function test_voucher_times_set_by_hand_win(): void

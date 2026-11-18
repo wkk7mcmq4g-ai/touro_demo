@@ -16,8 +16,9 @@ use Livewire\Attributes\Url;
 use UnitEnum;
 
 /**
- * Ημερήσιο πλάνο: one row per vehicle (own vehicles with the day's driver, then outside coaches
- * with jobs that day), the day's jobs as blocks by time, so gaps and overlaps show at a glance.
+ * Ημερήσιο πλάνο: one row per vehicle (own vehicles with the day's driver and outside coaches with
+ * jobs that day; busy ones first by their first job, idle ones last), the day's jobs as blocks by
+ * time, so gaps and overlaps show at a glance.
  * Read only: nothing is changed from here; clicking a block opens the transfer.
  *
  * How long a job lasts: the voucher start/end times when someone set them, a tour's duration from
@@ -126,11 +127,36 @@ class DayTimeline extends Page
             }
         }
 
+        $mapped = $jobs->map(fn ($j): array => self::job($j, $day, $tourHours))->values()->all();
+
         return [
             'date' => $day->toDateString(),
-            'rows' => $rows,
-            'jobs' => $jobs->map(fn ($j): array => self::job($j, $day, $tourHours))->values()->all(),
+            'rows' => self::busyFirst($rows, $mapped),
+            'jobs' => $mapped,
         ];
+    }
+
+    /**
+     * «Χωρίς όχημα» first, then the vehicles with work by the time of their first job of the day
+     * (those with only TBD times after them), then the vehicles with nothing to do, by name.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @param  list<array<string, mixed>>  $jobs
+     * @return list<array<string, mixed>>
+     */
+    private static function busyFirst(array $rows, array $jobs): array
+    {
+        $first = [];
+        foreach ($jobs as $j) {
+            $start = $j['start'] ?? PHP_INT_MAX; // TBD: has work, but after every timed vehicle
+            $first[$j['coach']] = min($first[$j['coach']] ?? PHP_INT_MAX, $start);
+        }
+
+        $head = array_shift($rows);
+        usort($rows, fn (array $a, array $b): int => [! isset($first[$a['key']]), $first[$a['key']] ?? 0, mb_strtolower($a['name'])]
+            <=> [! isset($first[$b['key']]), $first[$b['key']] ?? 0, mb_strtolower($b['name'])]);
+
+        return [$head, ...$rows];
     }
 
     /**
