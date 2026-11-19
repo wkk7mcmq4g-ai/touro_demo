@@ -188,7 +188,7 @@ class MyJobResource extends Resource
                     }),
                 Action::make('voucher')->label('Voucher')->icon(Heroicon::OutlinedDocumentText)->button()->size('sm')
                     ->visible(fn (VTransfer $record): bool => Vouchers::forLicence($record->VehicleLicence) !== null)
-                    ->url(fn (VTransfer $record): string => route('vouchers.show', [Vouchers::forLicence($record->VehicleLicence), $record->TransferID]))
+                    ->url(fn (VTransfer $record): string => route('vouchers.show', [Vouchers::forLicence($record->VehicleLicence), $record->TransferID, 'view' => 'page']))
                     ->openUrlInNewTab(),
                 Action::make('files')->button()->outlined()->size('sm')->label('Αρχεία')->icon(Heroicon::OutlinedPaperClip)->color('gray')
                     ->badge(fn (VTransfer $record): ?int => self::driverFiles($record)->count() ?: null)

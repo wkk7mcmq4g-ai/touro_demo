@@ -9,7 +9,11 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\Response;
 
-/** The voucher PDFs of the daily dispatch (PHPRunner v_transfers view pages). */
+/**
+ * The voucher PDFs of the daily dispatch (PHPRunner v_transfers view pages). With `?view=page` the
+ * same voucher as a web page (the drivers' portal): phones then show it straight away, instead of
+ * downloading a PDF that some Android phones cannot open (2026-11-19: «Format error»).
+ */
 class VoucherController extends Controller
 {
     public function show(Request $request, string $page, int $transfer, Vouchers $vouchers): Response
@@ -30,6 +34,14 @@ class VoucherController extends Controller
             ->when(! $backOffice, fn ($query) => $query->where('username', $user->username))
             ->firstOrFail();
         $name = Vouchers::filename($page, $job->getAttributes());
+
+        if ($request->query('view') === 'page') {
+            return response($vouchers->html($page, $job->getAttributes(), route('vouchers.show', [$page, $transfer])), 200, [
+                'Content-Type' => 'text/html; charset=UTF-8',
+                'Cache-Control' => 'no-store',
+                'X-Robots-Tag' => 'noindex',
+            ]);
+        }
 
         return response($vouchers->pdf($page, $job->getAttributes()), 200, [
             'Content-Type' => 'application/pdf',

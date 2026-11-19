@@ -32,12 +32,16 @@ class Vouchers
         };
     }
 
-    /** @param  array<string, mixed>  $record  a v_transfers row */
-    public function html(string $page, array $record): string
+    /**
+     * @param  array<string, mixed>  $record  a v_transfers row
+     * @param  string|null  $pdfUrl  set = a page for the screen (phone width, a «PDF» button), not for Dompdf
+     */
+    public function html(string $page, array $record, ?string $pdfUrl = null): string
     {
         return view('documents.legacy-page', [
             'title' => self::PAGES[$page] ?? $page,
             'body' => LegacyPage::load('v_transfers', $page)->render($record),
+            'pdfUrl' => $pdfUrl,
         ])->render();
     }
 

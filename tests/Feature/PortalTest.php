@@ -97,6 +97,11 @@ class PortalTest extends TestCase
         Livewire::test(ListMyJobs::class)->assertSee('Mine')->assertDontSee('Theirs');
         $this->get(route('vouchers.show', ['Voucher', $mine]))->assertOk();
         $this->get(route('vouchers.show', ['Voucher', $theirs]))->assertNotFound();
+        // The portal opens it as a page (some Android phones cannot open the downloaded PDF), with a link to the PDF.
+        $this->get(route('vouchers.show', ['Voucher', $mine, 'view' => 'page']))->assertOk()
+            ->assertHeader('Content-Type', 'text/html; charset=UTF-8')->assertSee('name="viewport"', false)
+            ->assertSee('href="'.route('vouchers.show', ['Voucher', $mine]).'"', false);
+        $this->get(route('vouchers.show', ['Voucher', $theirs, 'view' => 'page']))->assertNotFound();
 
         $file = DB::table('myat_transfers_files')->insertGetId(['TransferID' => $theirs, 'Flnm' => 'x.pdf', 'Attachment' => '%PDF x']);
         $this->get(route('transfer-files.download', $file))->assertNotFound();
