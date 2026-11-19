@@ -17,6 +17,7 @@ use App\Models\Transfer;
 use App\Models\TransfersLoad;
 use App\Models\User;
 use App\Support\Portal;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
@@ -100,6 +101,27 @@ class PortalTest extends TestCase
         $file = DB::table('myat_transfers_files')->insertGetId(['TransferID' => $theirs, 'Flnm' => 'x.pdf', 'Attachment' => '%PDF x']);
         $this->get(route('transfer-files.download', $file))->assertNotFound();
         $this->get('/portal/transfers')->assertForbidden();
+    }
+
+    public function test_drivers_record_the_payment_they_collect_on_cash_jobs_as_phprunner(): void
+    {
+        $this->emptyTables(['vehicles', 'drivers', 'vehicle_assignments']);
+        $me = $this->makeLegacyUser('Drivers');
+        $cash = $this->driverJob($me, 'Mine');
+        DB::table('transfers')->where('TransferID', $cash)->update(['PaymentType' => 'Cash']);
+        $prepaid = $this->transfer($this->ours, ['CoachCompanyID' => 'VITO Mine', 'TransferDate' => Carbon::today(), 'PaymentType' => 'Viator'])->TransferID;
+        $this->actingAs($me);
+
+        Livewire::test(ListMyJobs::class)
+            ->assertSee('Πληρωμή στον οδηγό')
+            ->assertActionVisible(TestAction::make('collect')->table($cash))
+            ->assertActionHidden(TestAction::make('collect')->table($prepaid))
+            ->callAction(TestAction::make('collect')->table($cash), data: ['type' => 'Card'])
+            ->assertHasNoFormErrors()
+            ->assertSee('Εισπράχθηκε · Card'); // the redrawn card, same request
+
+        $this->assertSame([1, 'Card'], [(int) DB::table('transfers')->where('TransferID', $cash)->value('DriverReceipt'), DB::table('transfers')->where('TransferID', $cash)->value('DriverReceiptType')]);
+        $this->assertSame(0, (int) DB::table('transfers')->where('TransferID', $prepaid)->value('DriverReceipt'));
     }
 
     public function test_drivers_confirm_they_read_the_day_by_its_number_of_jobs(): void

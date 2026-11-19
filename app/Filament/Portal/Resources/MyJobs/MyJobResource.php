@@ -9,6 +9,7 @@ use App\Support\Permissions;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
@@ -25,7 +26,8 @@ use UnitEnum;
 /**
  * PHPRunner "Εικόνα οδηγών" for drivers and coach companies (v_transfers where Username is
  * theirs): today's and the next days' jobs with the voucher, the tour description, the files
- * the office shares with drivers (Αρχεία), comments (Σχόλια) and the taxi receipt upload.
+ * the office shares with drivers (Αρχεία), comments (Σχόλια), the taxi receipt upload and, on jobs the
+ * customer pays in cash, «Είσπραξη» (PHPRunner button New_Button71).
  */
 class MyJobResource extends Resource
 {
@@ -95,6 +97,41 @@ class MyJobResource extends Resource
         return $cache[$job->TransferID] ??= self::loadDriverFiles($job);
     }
 
+    /** «Είσπραξη» choices, as PHPRunner's dialog (Τρόπος Πληρωμής). */
+    public const RECEIPT_TYPES = ['Cash' => 'Cash', 'Card' => 'Card'];
+
+    /** The customer pays the driver: PHPRunner showed «Είσπραξη» only on these (v_transfers BeforeMoveNext). */
+    public static function collectsPayment(VTransfer $job): bool
+    {
+        return $job->PaymentType === 'Cash';
+    }
+
+    /**
+     * How the driver collected the payment ('Cash'/'Card'), or null while not collected. The view has
+     * DriverReceiptType but not DriverReceipt (the "collected" flag), so the flags of the driver's
+     * coming jobs are read from transfers once per request.
+     */
+    public static function collected(VTransfer $job): ?string
+    {
+        $user = (string) auth()->user()?->username;
+        self::$collected[$user] ??= DB::table('transfers')->whereIn('TransferID', self::upcoming()->pluck('TransferID'))->where('DriverReceipt', 1)
+            ->pluck('DriverReceiptType', 'TransferID')->all();
+
+        return array_key_exists($job->TransferID, self::$collected[$user]) ? ((string) self::$collected[$user][$job->TransferID] ?: 'Cash') : null;
+    }
+
+    /** @var array<string, array<int, string|null>> collected jobs per user, for this request */
+    private static array $collected = [];
+
+    /** «Είσπραξη»: as PHPRunner, DriverReceipt = 1 and DriverReceiptType = Cash/Card on the transfer. */
+    public static function collect(VTransfer $job, string $type): void
+    {
+        abort_unless(self::collectsPayment($job) && isset(self::RECEIPT_TYPES[$type]), 403);
+
+        DB::table('transfers')->where('TransferID', $job->TransferID)->update(['DriverReceipt' => 1, 'DriverReceiptType' => $type]);
+        unset(self::$collected[(string) auth()->user()?->username]); // the card redrawn after the action shows it
+    }
+
     /** Comments on the job, counted once per request. */
     public static function commentCount(VTransfer $job): int
     {
@@ -136,6 +173,19 @@ class MyJobResource extends Resource
                 View::make('filament.portal.job-card'),
             ])
             ->recordActions([
+                Action::make('collect')->button()->size('sm')->icon(Heroicon::OutlinedBanknotes)
+                    ->label(fn (VTransfer $record): string => self::collected($record) ? 'Εισπράχθηκε' : 'Είσπραξη')
+                    ->color(fn (VTransfer $record): string => self::collected($record) ? 'success' : 'primary')
+                    ->visible(fn (VTransfer $record): bool => self::collectsPayment($record))
+                    ->modalHeading('Είσπραξη')
+                    ->modalDescription(fn (VTransfer $record): string => '#'.$record->TransferID.' · '.$record->TransferTime.' · '.$record->From.' → '.$record->To)
+                    ->fillForm(fn (VTransfer $record): array => ['type' => self::collected($record) ?? 'Cash'])
+                    ->schema([Select::make('type')->label('Τρόπος πληρωμής')->options(self::RECEIPT_TYPES)->required()->native(false)->selectablePlaceholder(false)])
+                    ->modalSubmitActionLabel('Ενημέρωση')
+                    ->action(function (VTransfer $record, array $data): void {
+                        self::collect($record, (string) $data['type']);
+                        Notification::make()->success()->title('Επιτυχής ενημέρωση')->body('Είσπραξη: '.$data['type'])->send();
+                    }),
                 Action::make('voucher')->label('Voucher')->icon(Heroicon::OutlinedDocumentText)->button()->size('sm')
                     ->visible(fn (VTransfer $record): bool => Vouchers::forLicence($record->VehicleLicence) !== null)
                     ->url(fn (VTransfer $record): string => route('vouchers.show', [Vouchers::forLicence($record->VehicleLicence), $record->TransferID]))

@@ -43,6 +43,14 @@
             @if ($tickets)
                 <span class="myat-job-tag myat-job-tag-warn">{{ $tickets }}</span>
             @endif
+            @if (\App\Filament\Portal\Resources\MyJobs\MyJobResource::collectsPayment($job))
+                @php($received = \App\Filament\Portal\Resources\MyJobs\MyJobResource::collected($job))
+                @if ($received)
+                    <span class="myat-job-tag myat-job-tag-done">Εισπράχθηκε · {{ $received }}</span>
+                @else
+                    <span class="myat-job-tag myat-job-tag-warn">Πληρωμή στον οδηγό</span>
+                @endif
+            @endif
             @if ($job->Status === 'Completed')
                 <span class="myat-job-tag myat-job-tag-done">Ολοκληρώθηκε</span>
             @endif
