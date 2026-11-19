@@ -41,35 +41,9 @@
 </head>
 <body>
 @isset($pdfUrl)
-<div class="lp-bar"><a href="{{ $pdfUrl }}" download="{{ $pdfName }}" data-pdf>PDF</a></div>
+<div class="lp-bar"><a href="{{ $pdfUrl }}" download="{{ $pdfName }}" data-myat-pdf>PDF</a></div>
 <div class="lp-sheet">{!! $body !!}</div>
-<script>
-// Android's Chrome saves a downloaded file by asking the server for it again, outside the
-// driver's session: the server answered with the login page and the «PDF» would not open.
-// So the PDF is fetched here, inside the session, and saved from memory (PHPRunner made its
-// PDFs in the browser the same way). Anything unexpected falls back to the plain link.
-document.querySelector('[data-pdf]').addEventListener('click', async (event) => {
-    const link = event.currentTarget;
-    if (!window.fetch || !window.URL || !URL.createObjectURL) return;
-    event.preventDefault();
-    link.textContent = '…';
-    try {
-        const response = await fetch(link.href, { credentials: 'same-origin' });
-        if (!response.ok || !(response.headers.get('Content-Type') || '').includes('pdf')) throw new Error();
-        const file = URL.createObjectURL(new Blob([await response.arrayBuffer()], { type: 'application/pdf' }));
-        const save = document.createElement('a');
-        save.href = file;
-        save.download = link.getAttribute('download');
-        document.body.appendChild(save);
-        save.click();
-        setTimeout(() => { URL.revokeObjectURL(file); save.remove(); }, 60000);
-    } catch (e) {
-        window.location.href = link.href;
-    } finally {
-        link.textContent = 'PDF';
-    }
-});
-</script>
+<script src="{{ asset('myat/pdf-download.js') }}"></script>
 @else
 {!! $body !!}
 @endisset
