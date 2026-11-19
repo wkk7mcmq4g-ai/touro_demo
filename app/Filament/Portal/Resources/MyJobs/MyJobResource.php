@@ -191,7 +191,7 @@ class MyJobResource extends Resource
                     // The PDF itself, as PHPRunner; saved through public/myat/pdf-download.js (Android).
                     ->url(fn (VTransfer $record): string => route('vouchers.show', [Vouchers::forLicence($record->VehicleLicence), $record->TransferID]))
                     ->openUrlInNewTab()
-                    ->extraAttributes(fn (VTransfer $record): array => ['data-myat-pdf' => '', 'download' => Vouchers::filename(Vouchers::forLicence($record->VehicleLicence), $record->getAttributes())]),
+                    ->extraAttributes(fn (VTransfer $record): array => ['data-myat-pdf' => Vouchers::filename(Vouchers::forLicence($record->VehicleLicence), $record->getAttributes())]),
                 Action::make('files')->button()->outlined()->size('sm')->label('Αρχεία')->icon(Heroicon::OutlinedPaperClip)->color('gray')
                     ->badge(fn (VTransfer $record): ?int => self::driverFiles($record)->count() ?: null)
                     ->visible(fn (VTransfer $record): bool => self::driverFiles($record)->isNotEmpty())

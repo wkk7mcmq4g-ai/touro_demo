@@ -41,7 +41,7 @@
 </head>
 <body>
 @isset($pdfUrl)
-<div class="lp-bar"><a href="{{ $pdfUrl }}" download="{{ $pdfName }}" data-myat-pdf>PDF</a></div>
+<div class="lp-bar"><a href="{{ $pdfUrl }}" data-myat-pdf="{{ $pdfName }}">PDF</a></div>
 <div class="lp-sheet">{!! $body !!}</div>
 <script src="{{ asset('myat/pdf-download.js') }}"></script>
 @else

@@ -1,13 +1,15 @@
 /*
- * PDF links behind the login (a[data-myat-pdf], with download="<name>.pdf"): fetch the PDF inside
+ * PDF links behind the login (a[data-myat-pdf="<name>.pdf"]; no `download` attribute, so other
+ * browsers open the PDF instead of saving it): on Android, fetch the PDF inside
  * the session and save it from memory, as PHPRunner did (it built its PDFs in the browser).
  * Android's Chrome saves a plain link by requesting it again outside the session, which saved
- * the login page as the «PDF» (2026-11-19, «Format error»). iPhones/iPads open the link as it is:
- * Safari shows the PDF itself, from the session. Any error falls back to the plain link.
+ * the login page as the «PDF» (2026-11-19, «Format error»). Everywhere else the link opens as it
+ * is and the browser shows the PDF itself (computers' Chrome, iPhone's Safari). Any error falls
+ * back to the plain link.
  */
 (() => {
-    const apple = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    if (apple || !window.fetch || !window.URL || !URL.createObjectURL) return;
+    // Android only: computers and iPhones/iPads show the PDF inside the browser from the session.
+    if (!/Android/i.test(navigator.userAgent) || !window.fetch || !window.URL || !URL.createObjectURL) return;
 
     document.addEventListener('click', async (event) => {
         const link = event.target.closest && event.target.closest('a[data-myat-pdf]');
@@ -22,7 +24,7 @@
             const file = URL.createObjectURL(new Blob([await response.arrayBuffer()], { type: 'application/pdf' }));
             const save = document.createElement('a');
             save.href = file;
-            save.download = link.getAttribute('download') || 'document.pdf';
+            save.download = link.dataset.myatPdf || 'document.pdf';
             document.body.appendChild(save);
             save.click();
             setTimeout(() => { URL.revokeObjectURL(file); save.remove(); }, 60000);
