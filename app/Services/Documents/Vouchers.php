@@ -42,6 +42,7 @@ class Vouchers
             'title' => self::PAGES[$page] ?? $page,
             'body' => LegacyPage::load('v_transfers', $page)->render($record),
             'pdfUrl' => $pdfUrl,
+            'pdfName' => self::filename($page, $record),
         ])->render();
     }
 

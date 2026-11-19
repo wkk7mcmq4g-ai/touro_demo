@@ -100,7 +100,7 @@ class PortalTest extends TestCase
         // The portal opens it as a page (some Android phones cannot open the downloaded PDF), with a link to the PDF.
         $this->get(route('vouchers.show', ['Voucher', $mine, 'view' => 'page']))->assertOk()
             ->assertHeader('Content-Type', 'text/html; charset=UTF-8')->assertSee('name="viewport"', false)
-            ->assertSee('href="'.route('vouchers.show', ['Voucher', $mine]).'"', false);
+            ->assertSee('href="'.route('vouchers.show', ['Voucher', $mine]).'" download="Voucher-'.$mine.'.pdf" data-pdf', false);
         $this->get(route('vouchers.show', ['Voucher', $theirs, 'view' => 'page']))->assertNotFound();
 
         $file = DB::table('myat_transfers_files')->insertGetId(['TransferID' => $theirs, 'Flnm' => 'x.pdf', 'Attachment' => '%PDF x']);
