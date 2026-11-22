@@ -12,6 +12,10 @@
       two-finger pinch zooms only the table (scaled while the fingers move, laid out once at the end, the
       content under the fingers kept in place). Zoom 25–160%.
     The zoom lives in a stylesheet, not on the table element, so Livewire re-renders do not drop it.
+    Two ways to zoom: CSS `zoom` where the browser scales everything with it (Chrome, Edge, Firefox), and
+    `transform: scale()` where it does not (Safari/iPad, 2026-11-22: `zoom` shrank the px column widths
+    but not the rem text and spacing, so every cell wrapped letter by letter). `scaled` decides, by
+    measuring once; the transform's leftover layout space is taken back with negative margins.
 --}}
 <style id="myat-immersive-zoom"></style>
 <script>
@@ -31,10 +35,31 @@
     const sideways = () => innerWidth > innerHeight && (innerHeight < 500 || touch);
     const phoneUpright = () => innerWidth < 640 && innerHeight >= innerWidth;
     let landscape = sideways();
+    // Does `zoom` scale rem lengths too? (WebKit: no.) Measured once: 10rem and 160px under zoom .5.
+    const webkit = /AppleWebKit/.test(navigator.userAgent) && ! /Chrome|Chromium|Edg|OPR|Android/.test(navigator.userAgent)
+        || /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const scaled = window.__myatZoomMode === 'scale' || window.__myatZoomMode !== 'zoom' && (webkit || (() => {
+        try {
+            const box = document.createElement('div');
+            box.style.cssText = 'position:absolute;left:-9999px;top:0;zoom:.5;visibility:hidden';
+            box.innerHTML = '<div style="width:160px"></div><div style="width:10rem"></div>';
+            document.documentElement.appendChild(box);
+            const [a, b] = [...box.children].map((c) => c.getBoundingClientRect().width);
+            box.remove();
+            return Math.abs(a - b) > 2 && parseFloat(getComputedStyle(document.documentElement).fontSize) === 16;
+        } catch (e) { return false; }
+    })());
 
+    const rule = () => {
+        if (! scaled) return `zoom: ${S.zoom};`;
+        const t = table(), z = S.zoom;
+        if (! t || z === 1) return '';
+        // offsetWidth/Height are the unscaled layout size: give back what the scale leaves empty
+        return `transform: scale(${z}); transform-origin: 0 0; margin-right: ${-(1 - z) * t.offsetWidth}px; margin-bottom: ${-(1 - z) * t.offsetHeight}px;`;
+    };
     const apply = () => {
         css.textContent = S.active
-            ? `html.myat-immersive .fi-ta-ctn table.fi-ta-table { zoom: ${S.zoom}; touch-action: pan-x pan-y; }`
+            ? `html.myat-immersive .fi-ta-ctn table.fi-ta-table { ${rule()} touch-action: pan-x pan-y; }`
             : '';
         const pct = bar()?.querySelector('.myat-zb-pct');
         if (pct) {
@@ -51,6 +76,12 @@
     const fit = () => {
         const t = table(), w = scroller();
         if (! fitting() || ! t || ! w) return;
+        if (scaled) {
+            // the layout width does not change with the scale: one measurement is enough
+            const next = clamp(round2(w.clientWidth / (t.offsetWidth || 1)), 0.4, 1);
+            if (next !== S.zoom) { S.zoom = next; apply(); }
+            return;
+        }
         const width = t.getBoundingClientRect().width;
         if (! width) return;
         const next = clamp(round2(S.zoom * (w.clientWidth / width)), 0.4, 1);
@@ -61,7 +92,7 @@
         S.zoom = next; apply();
         requestAnimationFrame(fit);
     };
-    const ro = new ResizeObserver(() => requestAnimationFrame(fit));
+    const ro = new ResizeObserver(() => requestAnimationFrame(() => { if (scaled && S.active) apply(); fit(); }));
     let watched = [];
     const watch = () => {
         const els = [scroller(), table()].filter(Boolean);
@@ -139,7 +170,7 @@
         const r = t.getBoundingClientRect();
         const mx = (e.touches[0].clientX + e.touches[1].clientX) / 2, my = (e.touches[0].clientY + e.touches[1].clientY) / 2;
         pinch = { d: dist(e.touches), z: S.zoom, s: 1, mx, my, t, w, wr: w.getBoundingClientRect(), top: r.top + scrollY, sl: w.scrollLeft, sy: scrollY };
-        t.style.transformOrigin = `${(mx - r.left)}px ${(my - r.top)}px`;
+        t.style.transformOrigin = scaled ? '0 0' : `${(mx - r.left)}px ${(my - r.top)}px`;
         t.style.willChange = 'transform';
     }, { passive: true });
     let moveQueued = false;
@@ -149,7 +180,7 @@
         pinch.s = clamp(pinch.z * dist(e.touches) / pinch.d, MIN, MAX) / pinch.z;
         if (moveQueued) return;
         moveQueued = true;
-        requestAnimationFrame(() => { moveQueued = false; if (pinch) pinch.t.style.transform = `scale(${pinch.s})`; });
+        requestAnimationFrame(() => { moveQueued = false; if (pinch) pinch.t.style.transform = `scale(${scaled ? pinch.z * pinch.s : pinch.s})`; });
     }, { passive: false });
     const endPinch = () => {
         if (! pinch) return;
