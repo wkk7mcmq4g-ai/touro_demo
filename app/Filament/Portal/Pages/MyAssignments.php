@@ -117,7 +117,7 @@ class MyAssignments extends ListReport
         }
 
         return new HtmlString(collect($files)->map(fn (object $f): string => '<a class="myat-file-link" target="_blank" rel="noopener" href="'
-            .e(route('assignment-files.download', $f->ID)).'" title="'.e((string) $f->TypeName).'">'.e($f->Flnm ?: 'Αρχείο '.$f->ID).'</a>')->implode('<br>'));
+            .e(route('assignment-files.download', $f->ID)).'"'.\App\Support\Portal::pdfAttribute($f->Flnm).' title="'.e((string) $f->TypeName).'">'.e($f->Flnm ?: 'Αρχείο '.$f->ID).'</a>')->implode('<br>'));
     }
 
     protected function filters(): array

@@ -195,7 +195,7 @@
                     @foreach ($task['files'] as $f)
                         <li wire:key="file-{{ $f['id'] }}">
                             <x-filament::icon :icon="$f['image'] ? 'heroicon-o-photo' : 'heroicon-o-document'" />
-                            <a href="{{ $f['url'] }}" target="_blank">{{ $f['name'] }}</a>
+                            <a href="{{ $f['url'] }}" target="_blank"{!! \App\Support\Portal::pdfAttribute($f['name']) !!}>{{ $f['name'] }}</a>
                             <span class="myat-tk-meta">{{ \Illuminate\Support\Number::fileSize($f['size'], 0) }} · {{ $f['by'] }}</span>
                             @if ($f['canDelete'])
                             <button type="button" class="myat-tk-iconbtn" title="Διαγραφή" x-on:click="if (confirm('Διαγραφή του αρχείου;')) $wire.deleteFile({{ $f['id'] }})">

@@ -196,7 +196,7 @@ class MyJobResource extends Resource
                     ->badge(fn (VTransfer $record): ?int => self::driverFiles($record)->count() ?: null)
                     ->visible(fn (VTransfer $record): bool => self::driverFiles($record)->isNotEmpty())
                     ->modalHeading('Αρχεία')
-                    ->modalContent(fn (VTransfer $record) => new HtmlString(self::driverFiles($record)->map(fn (array $f): string => '<p><a class="text-primary-600 underline" target="_blank" href="'.e($f['url']).'">'.e($f['name'] ?: 'file').'</a> <span class="text-gray-500 text-sm">'.e((string) $f['type']).'</span></p>')->implode('')))
+                    ->modalContent(fn (VTransfer $record) => new HtmlString(self::driverFiles($record)->map(fn (array $f): string => '<p><a class="text-primary-600 underline" target="_blank" href="'.e($f['url']).'"'.\App\Support\Portal::pdfAttribute($f['name']).'>'.e($f['name'] ?: 'file').'</a> <span class="text-gray-500 text-sm">'.e((string) $f['type']).'</span></p>')->implode('')))
                     ->modalSubmitAction(false)->modalCancelActionLabel('Close'),
                 Action::make('comments')->button()->outlined()->size('sm')->label('Σχόλια')->icon(Heroicon::OutlinedChatBubbleLeftEllipsis)->color('gray')
                     ->badge(fn (VTransfer $record): ?int => self::commentCount($record) ?: null)

@@ -259,7 +259,9 @@ class PortalTest extends TestCase
         $invoice = DB::table('myat_transfers_files')->insertGetId(['TransferID' => $mine->TransferID, 'Flnm' => 'invoice.pdf', 'Type' => $internal, 'Attachment' => '%PDF-1.4 x'], 'ID');
 
         // PHPRunner myat_coach_files: only the types marked "Partners see it".
-        Livewire::test(MyAssignments::class)->assertSee('voucher.pdf')->assertDontSee('invoice.pdf');
+        Livewire::test(MyAssignments::class)->assertSee('voucher.pdf')->assertDontSee('invoice.pdf')
+            // PDFs are saved through pdf-download.js on Android, like the Voucher.
+            ->assertSeeHtml('data-myat-pdf="voucher.pdf"');
         $this->get(route('assignment-files.download', $voucher))->assertOk();
         $this->get(route('assignment-files.download', $invoice))->assertNotFound();
 

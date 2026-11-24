@@ -46,4 +46,17 @@ class Portal
     {
         self::$customers = [];
     }
+
+    /**
+     * ` data-myat-pdf="<name>"` for a link to a stored PDF, so public/myat/pdf-download.js saves it
+     * from the session on Android (one tap opens it, as the Voucher); '' for any other file, which
+     * opens as before. Android's in-app tab cannot show a PDF: the driver had to choose
+     * «Άνοιγμα σε…» from the menu (2026-11-24).
+     */
+    public static function pdfAttribute(?string $name): string
+    {
+        $name = str_replace(['/', '\\', '"'], '_', trim((string) $name));
+
+        return preg_match('/\.pdf$/i', $name) ? ' data-myat-pdf="'.e($name).'"' : '';
+    }
 }

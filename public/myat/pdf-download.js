@@ -1,10 +1,12 @@
 /*
- * PDF links behind the login (a[data-myat-pdf="<name>.pdf"]; no `download` attribute, so other
+ * PDF links behind the login (a[data-myat-pdf="<name>.pdf"]: the Voucher, and the PDF files of jobs,
+ * assignments and tasks; no `download` attribute, so other
  * browsers open the PDF instead of saving it): on Android, fetch the PDF inside
  * the session and save it from memory, as PHPRunner did (it built its PDFs in the browser).
  * Android's Chrome saves a plain link by requesting it again outside the session, which saved
- * the login page as the «PDF» (2026-11-19, «Format error»). Everywhere else the link opens as it
- * is and the browser shows the PDF itself (computers' Chrome, iPhone's Safari). Any error falls
+ * the login page as the «PDF» (2026-11-19, «Format error»), and the installed app's in-app tab
+ * cannot show a PDF at all (the driver had to pick «Άνοιγμα σε…» from the menu, 2026-11-24).
+ * Everywhere else the link opens as it is and the browser shows the PDF itself (computers' Chrome, iPhone's Safari). Any error falls
  * back to the plain link.
  */
 (() => {
