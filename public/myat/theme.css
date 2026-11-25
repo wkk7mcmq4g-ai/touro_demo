@@ -3292,6 +3292,10 @@ html.myat-immersive .myat-day-sub {
 .myat-quick-toggle:hover { background:var(--gray-50); }
 .dark .myat-quick-toggle:hover { background:var(--gray-800); }
 .myat-quick-toggle:focus-visible { outline:2px solid var(--primary-500); outline-offset:2px; }
+.myat-quick-toggle.myat-clear-filters { padding:0 .75rem 0 .5rem; border-color:#fecaca; color:#b91c1c; }
+.myat-quick-toggle.myat-clear-filters:hover { background:#fef2f2; }
+.dark .myat-quick-toggle.myat-clear-filters { border-color:#7f1d1d; color:#fca5a5; }
+.dark .myat-quick-toggle.myat-clear-filters:hover { background:rgba(127,29,29,.25); }
 .myat-quick-toggle-track { position:relative; width:1.75rem; height:1rem; border-radius:999px; background:var(--gray-300); transition:background-color .15s; flex:none; }
 .dark .myat-quick-toggle-track { background:var(--gray-600); }
 .myat-quick-toggle-track span { position:absolute; top:2px; left:2px; width:.75rem; height:.75rem; border-radius:999px; background:#fff; box-shadow:0 1px 2px rgb(0 0 0 / .2); transition:transform .15s; }

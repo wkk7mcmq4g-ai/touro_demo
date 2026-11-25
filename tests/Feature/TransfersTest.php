@@ -18,6 +18,7 @@ use App\Filament\Resources\Transfers\Widgets\TransferTotals;
 use App\Models\MyatTransfersFile;
 use App\Models\Transfer;
 use App\Models\TransferCharge;
+use App\Support\ExcelFilters;
 use App\Support\TextLimits;
 use App\Support\TransferCellEdit;
 use App\Support\TransferRules;
@@ -1103,6 +1104,26 @@ class TransfersTest extends TestCase
         $page->call('applyPeriod', 'issues7')->assertCanSeeTableRecords([$issue])->assertCanNotSeeTableRecords([$dayAfter]);
         $page->call('applyPeriod', '')->assertCanSeeTableRecords([$today, $yesterday, $issue]);
         $this->assertNull($page->instance()->activePeriod());
+    }
+
+    public function test_clear_all_filters_button(): void
+    {
+        $this->actingAs($this->makeLegacyUser('Entry'));
+        $today = $this->transfer(['TransferDate' => Carbon::today(), 'Status' => 'Pending']);
+        $yesterday = $this->transfer(['TransferDate' => Carbon::yesterday(), 'Status' => 'Completed']);
+
+        $page = Livewire::test(ListTransfers::class)->set('activeTab', 'all')->assertDontSee('Καθαρισμός φίλτρων');
+        $page->call('applyPeriod', 'today')->assertSee('Καθαρισμός φίλτρων');
+        $page->set('tableSearch', (string) $today->TransferID);
+        ExcelFilters::set($page->instance(), 'Status', ['Pending']);
+        $page->call('$refresh')->assertCanSeeTableRecords([$today])->assertCanNotSeeTableRecords([$yesterday]);
+
+        // Filters, period, search and column filters go together; the tab stays.
+        $page->call('clearAllFilters')
+            ->assertSet('activeTab', 'all')->assertSet('tableSearch', '')
+            ->assertCanSeeTableRecords([$today, $yesterday])->assertDontSee('Καθαρισμός φίλτρων');
+        $this->assertNull($page->instance()->activePeriod());
+        $this->assertSame([], ExcelFilters::active($page->instance()));
     }
 
     public function test_ready_made_views_menu(): void

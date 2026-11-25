@@ -10,7 +10,9 @@ use App\Filament\Resources\Transfers\Tables\TransfersTable;
 use App\Filament\Resources\Transfers\TransferResource;
 use App\Filament\Resources\Transfers\Widgets\TransferTotals;
 use App\Models\Transfer;
+use App\Support\ExcelFilters;
 use App\Support\PhpRunnerLayouts;
+use App\Support\SavedFilters;
 use App\Support\TextLimits;
 use App\Support\TransferViews;
 use App\Support\UserSetting;
@@ -119,6 +121,26 @@ class ListTransfers extends ListRecords
         $this->activeTab = 'all';
         $this->tableFilters['view'] = ['value' => $key === '' ? null : $key];
         $this->updatedTableFilters();
+    }
+
+    /**
+     * «Καθαρισμός φίλτρων» in the toolbar: clears the filter panel (Προβολές and Ημερομηνίες too),
+     * the search, the column searches and the Excel-style column filters; the tab, the sort and
+     * the «Ακυρωμένα» switch stay as they are.
+     */
+    public function clearAllFilters(): void
+    {
+        SavedFilters::apply($this, ['filters' => [], 'search' => '', 'columnSearches' => [], 'excel' => []]);
+        $this->dispatch('myat-table-filtered');
+    }
+
+    /** Is anything filtered, for showing «Καθαρισμός φίλτρων». */
+    public function hasActiveFilters(): bool
+    {
+        return filled($this->tableSearch)
+            || array_filter((array) $this->tableColumnSearches, 'filled') !== []
+            || array_filter(ExcelFilters::active($this)) !== []
+            || collect($this->getTable()->getFilters())->contains(fn ($filter): bool => $filter->getIndicators() !== []);
     }
 
     public function activeView(): ?string
