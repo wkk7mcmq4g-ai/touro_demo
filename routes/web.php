@@ -4,13 +4,16 @@ use App\Filament\Pages\DayTimeline;
 use App\Http\Controllers\TransferFileController;
 use App\Http\Controllers\VoucherController;
 use App\Models\MyatTaskFile;
+use App\Models\Tour;
 use App\Support\Help;
+use App\Support\LegacyFiles;
 use App\Support\Tasks;
 use App\Support\Walkthrough;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 
@@ -53,6 +56,25 @@ Route::get('/files/loads/{id}', [TransferFileController::class, 'download'])
     ->defaults('kind', 'loads')
     ->whereNumber('id')
     ->name('load-files.download');
+
+// A tour's files (tours.Files, PHPRunner's upload field: files in PHPRunner's own `files` folder),
+// for the office and the drivers (portal «Εκδρομή»). Served from that folder when this server can
+// read it (PHPRUNNER_ROOT), so Android's in-app tab gets them inside the session; otherwise
+// through the PHPRunner site as before.
+Route::get('/files/tours/{tour}/{index}', function (int $tour, int $index) {
+    abort_unless(auth()->check(), 403);
+    $file = LegacyFiles::parse(Tour::query()->whereKey($tour)->value('Files'))[$index] ?? abort(404);
+    $path = ltrim(preg_replace('#^files/#', '', $file['name']), '/');
+    $disk = Storage::disk('phprunner_files');
+
+    if (str_contains($path, '..') || ! $disk->exists($path)) {
+        return redirect()->away(LegacyFiles::url($file['name']));
+    }
+
+    $name = str_replace(['/', '\\'], '_', $file['usrName'] ?? basename($path));
+
+    return $disk->response($path, $name, ['X-Content-Type-Options' => 'nosniff']);
+})->whereNumber(['tour', 'index'])->middleware('web')->name('tour-files.show');
 
 // Files attached to tasks (Εργασίες), kept in the database; for the office and the task's drivers.
 Route::get('/files/tasks/{id}', function (int $id) {

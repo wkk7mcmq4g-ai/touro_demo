@@ -3,9 +3,12 @@
 namespace App\Filament\Portal\Resources\MyJobs;
 
 use App\Filament\Portal\Resources\MyJobs\Pages\ListMyJobs;
+use App\Models\Tour;
 use App\Models\VTransfer;
 use App\Services\Documents\Vouchers;
+use App\Support\LegacyFiles;
 use App\Support\Permissions;
+use App\Support\Portal;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
@@ -229,12 +232,72 @@ class MyJobResource extends Resource
                         ]);
                         Notification::make()->success()->title('Receipt uploaded')->send();
                     }),
-                Action::make('tour')->button()->outlined()->size('sm')->label('Περιγραφή')->icon(Heroicon::OutlinedMagnifyingGlass)->color('gray')
-                    ->visible(fn (VTransfer $record): bool => filled($record->TourDescription))
+                // PHPRunner's 🔍 next to the drop-off: the tour's details (tours row whose TourName
+                // is the job's To) and its files — most MyAT tours have only a PDF, no description.
+                Action::make('tour')->button()->outlined()->size('sm')->label('Εκδρομή')->icon(Heroicon::OutlinedMagnifyingGlass)->color('gray')
+                    ->visible(fn (VTransfer $record): bool => self::tourInfo($record) !== null)
                     ->modalHeading(fn (VTransfer $record): string => (string) $record->To)
-                    ->modalContent(fn (VTransfer $record) => str(e((string) $record->TourDescription))->replace("\n", '<br>')->toHtmlString())
+                    ->modalContent(fn (VTransfer $record): HtmlString => self::tourHtml($record))
                     ->modalSubmitAction(false)->modalCancelActionLabel('Close'),
             ]);
+    }
+
+    /** Own tours end with this in `tours.TourName` (also the tours trigger's rule for TicketsFlag). */
+    public const OWN_TOUR_SUFFIX = '- MyAT';
+
+    /** The job's tour (`tours.TourName` = To): an own tour, or one with a description or files; else null. */
+    public static function tourInfo(VTransfer $record): ?array
+    {
+        $name = trim((string) $record->To);
+
+        return $name === '' ? null : self::tourNamed($name);
+    }
+
+    /** @return array{tour: Tour, files: list<array{name: string, usrName: string}>}|null — once per request and name. */
+    private static function tourNamed(string $name): ?array
+    {
+        return once(function () use ($name): ?array {
+            $tour = Tour::query()->where('TourName', $name)->first(['TourID', 'TourName', 'TourDescription', 'TourDurationHours', 'Files']);
+            $files = $tour ? LegacyFiles::parse($tour->Files) : [];
+
+            // Every own tour («… - MyAT», as PHPRunner's 🔍), and any other tour with something to show.
+            $shown = $tour && (str_ends_with(trim($tour->TourName), self::OWN_TOUR_SUFFIX) || filled(trim((string) $tour->TourDescription)) || $files !== []);
+
+            return $shown ? ['tour' => $tour, 'files' => $files] : null;
+        });
+    }
+
+    public static function tourHtml(VTransfer $record): HtmlString
+    {
+        $info = self::tourInfo($record);
+
+        if ($info === null) {
+            return new HtmlString('');
+        }
+
+        $tour = $info['tour'];
+        $parts = [];
+
+        if ((float) $tour->TourDurationHours > 0) {
+            $hours = rtrim(rtrim(number_format((float) $tour->TourDurationHours, 1, ',', ''), '0'), ',');
+            $parts[] = '<p><strong>Διάρκεια:</strong> '.e($hours).' ώρες</p>';
+        }
+
+        if (filled(trim((string) $tour->TourDescription))) {
+            $parts[] = '<p>'.nl2br(e(trim((string) $tour->TourDescription))).'</p>';
+        }
+
+        foreach ($info['files'] as $i => $file) {
+            $label = $file['usrName'] ?? basename($file['name']);
+            $parts[] = '<p><a class="text-primary-600 underline" target="_blank" href="'.e(route('tour-files.show', [$tour->TourID, $i])).'"'
+                .Portal::pdfAttribute($label).'>'.e($label).'</a></p>';
+        }
+
+        if ($parts === []) {
+            $parts[] = '<p class="text-gray-500">Δεν υπάρχουν ακόμα στοιχεία για αυτή την εκδρομή.</p>';
+        }
+
+        return new HtmlString('<div class="space-y-3">'.implode('', $parts).'</div>');
     }
 
     public static function getPages(): array

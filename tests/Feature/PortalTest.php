@@ -8,6 +8,7 @@ use App\Filament\Portal\Resources\BookingRequests\Pages\CreateBookingRequest;
 use App\Filament\Portal\Resources\BookingRequests\Pages\ListBookingRequests;
 use App\Filament\Portal\Resources\MyFuel\Pages\CreateMyFuel;
 use App\Filament\Portal\Resources\MyFuel\Pages\ListMyFuel;
+use App\Filament\Portal\Resources\MyJobs\MyJobResource;
 use App\Filament\Portal\Resources\MyJobs\Pages\ListMyJobs;
 use App\Filament\Portal\Resources\MyTransfers\MyTransferResource;
 use App\Filament\Portal\Resources\MyTransfers\Pages\EditMyTransfer;
@@ -16,12 +17,14 @@ use App\Models\DailyRecipient;
 use App\Models\Transfer;
 use App\Models\TransfersLoad;
 use App\Models\User;
+use App\Models\VTransfer;
 use App\Support\Portal;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -131,6 +134,43 @@ class PortalTest extends TestCase
 
         $this->assertSame([1, 'Card'], [(int) DB::table('transfers')->where('TransferID', $cash)->value('DriverReceipt'), DB::table('transfers')->where('TransferID', $cash)->value('DriverReceiptType')]);
         $this->assertSame(0, (int) DB::table('transfers')->where('TransferID', $prepaid)->value('DriverReceipt'));
+    }
+
+    public function test_drivers_see_the_tour_details_and_files_as_phprunner(): void
+    {
+        $this->emptyTables(['vehicles', 'drivers', 'vehicle_assignments', 'tours']);
+        Storage::fake('phprunner_files');
+        Storage::disk('phprunner_files')->put('corinth_ab12.pdf', '%PDF-1.4 corinth');
+        $files = json_encode([
+            ['name' => 'files/corinth_ab12.pdf', 'usrName' => 'Corinth Short Description.pdf', 'size' => 16, 'type' => 'application/pdf'],
+            ['name' => 'files/elsewhere.pdf', 'usrName' => 'Elsewhere.pdf', 'size' => 1, 'type' => 'application/pdf'],
+        ]);
+        $tour = DB::table('tours')->insertGetId(['TourName' => 'Ancient Corinth Half Day - MyAT', 'TourDescription' => '', 'TourDurationHours' => 5, 'Files' => $files], 'TourID');
+        DB::table('tours')->insert(['TourName' => 'Empty tour', 'TourDescription' => '', 'Files' => '']);
+        DB::table('tours')->insert(['TourName' => 'Delphi - MyAT', 'TourDescription' => '', 'Files' => '']);
+        $me = $this->makeLegacyUser('Drivers');
+        $job = $this->driverJob($me, 'Mine');
+        DB::table('transfers')->where('TransferID', $job)->update(['To' => 'Ancient Corinth Half Day - MyAT']);
+        $plain = $this->transfer($this->ours, ['CoachCompanyID' => 'VITO Mine', 'TransferDate' => Carbon::today(), 'To' => 'Empty tour'])->TransferID;
+        $own = $this->transfer($this->ours, ['CoachCompanyID' => 'VITO Mine', 'TransferDate' => Carbon::today(), 'To' => 'Delphi - MyAT'])->TransferID;
+        $this->actingAs($me);
+
+        // Shown on every own tour («- MyAT»), even with nothing filled in, and on others with a description or files.
+        Livewire::test(ListMyJobs::class)
+            ->assertActionVisible(TestAction::make('tour')->table($job))
+            ->assertActionVisible(TestAction::make('tour')->table($own))
+            ->assertActionHidden(TestAction::make('tour')->table($plain));
+        $html = (string) MyJobResource::tourHtml(VTransfer::query()->findOrFail($job));
+        $this->assertStringContainsString('5 ώρες', $html);
+        $this->assertStringContainsString('href="'.route('tour-files.show', [$tour, 0]).'" data-myat-pdf="Corinth Short Description.pdf"', $html);
+        $this->assertStringContainsString('Δεν υπάρχουν ακόμα στοιχεία', (string) MyJobResource::tourHtml(VTransfer::query()->findOrFail($own)));
+
+        // From this server's copy of PHPRunner's files folder, else through the PHPRunner site.
+        $this->get(route('tour-files.show', [$tour, 0]))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->get(route('tour-files.show', [$tour, 1]))->assertRedirectContains('elsewhere.pdf');
+        $this->get(route('tour-files.show', [$tour, 5]))->assertNotFound();
+        auth()->logout();
+        $this->get(route('tour-files.show', [$tour, 0]))->assertForbidden();
     }
 
     public function test_drivers_confirm_they_read_the_day_by_its_number_of_jobs(): void
