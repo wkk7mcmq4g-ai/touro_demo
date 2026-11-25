@@ -12,6 +12,7 @@ use App\Support\Walkthrough;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -58,22 +59,40 @@ Route::get('/files/loads/{id}', [TransferFileController::class, 'download'])
     ->name('load-files.download');
 
 // A tour's files (tours.Files, PHPRunner's upload field: files in PHPRunner's own `files` folder),
-// for the office and the drivers (portal «Εκδρομή»). Served from that folder when this server can
-// read it (PHPRUNNER_ROOT), so Android's in-app tab gets them inside the session; otherwise
-// through the PHPRunner site as before.
+// for the office and the drivers (portal «Εκδρομή»). Always answered from this site, so Android's
+// PDF save (pdf-download.js, same-origin fetch) works: from that folder when this server can read
+// it (PHPRUNNER_ROOT), else fetched from our own PHPRunner site; a redirect there only if that fails.
 Route::get('/files/tours/{tour}/{index}', function (int $tour, int $index) {
     abort_unless(auth()->check(), 403);
     $file = LegacyFiles::parse(Tour::query()->whereKey($tour)->value('Files'))[$index] ?? abort(404);
     $path = ltrim(preg_replace('#^files/#', '', $file['name']), '/');
+    $name = str_replace(['/', '\\'], '_', $file['usrName'] ?? basename($path));
     $disk = Storage::disk('phprunner_files');
 
-    if (str_contains($path, '..') || ! $disk->exists($path)) {
-        return redirect()->away(LegacyFiles::url($file['name']));
+    if (! str_contains($path, '..') && $disk->exists($path)) {
+        return $disk->response($path, $name, ['X-Content-Type-Options' => 'nosniff']);
     }
 
-    $name = str_replace(['/', '\\'], '_', $file['usrName'] ?? basename($path));
+    $url = LegacyFiles::url($file['name']);
 
-    return $disk->response($path, $name, ['X-Content-Type-Options' => 'nosniff']);
+    try {
+        $remote = str_starts_with($url, 'http') ? Http::timeout(20)->get($url) : null;
+    } catch (Throwable) {
+        $remote = null;
+    }
+
+    $type = (string) $remote?->header('Content-Type');
+
+    if (! $remote?->successful() || str_starts_with($type, 'text/html')) {
+        return redirect()->away($url);
+    }
+
+    return response($remote->body(), 200, [
+        'Content-Type' => $type ?: 'application/octet-stream',
+        'Content-Disposition' => HeaderUtils::makeDisposition('inline', $name,
+            preg_replace('/[^A-Za-z0-9._ ()-]/', '_', Str::ascii($name)) ?: 'file'),
+        'X-Content-Type-Options' => 'nosniff',
+    ]);
 })->whereNumber(['tour', 'index'])->middleware('web')->name('tour-files.show');
 
 // Files attached to tasks (Εργασίες), kept in the database; for the office and the task's drivers.

@@ -245,25 +245,33 @@ class MyJobResource extends Resource
     /** Own tours end with this in `tours.TourName` (also the tours trigger's rule for TicketsFlag). */
     public const OWN_TOUR_SUFFIX = '- MyAT';
 
-    /** The job's tour (`tours.TourName` = To): an own tour, or one with a description or files; else null. */
+    /** Job types that are tours: PHPRunner's 🔍 was on all of them. */
+    public const TOUR_TYPES = ['Tour', 'Tour-2H', 'Multiday'];
+
+    /**
+     * «Εκδρομή» on every tour (by type, or an own «… - MyAT» tour), with its `tours` row
+     * (TourName = To) when there is one; null for other jobs.
+     *
+     * @return array{tour: Tour|null, files: list<array{name: string, usrName: string}>}|null
+     */
     public static function tourInfo(VTransfer $record): ?array
     {
         $name = trim((string) $record->To);
 
-        return $name === '' ? null : self::tourNamed($name);
+        if (! in_array((string) $record->TransferType, self::TOUR_TYPES, true) && ! str_ends_with($name, self::OWN_TOUR_SUFFIX)) {
+            return null;
+        }
+
+        return $name === '' ? ['tour' => null, 'files' => []] : self::tourNamed($name);
     }
 
-    /** @return array{tour: Tour, files: list<array{name: string, usrName: string}>}|null — once per request and name. */
-    private static function tourNamed(string $name): ?array
+    /** @return array{tour: Tour|null, files: list<array{name: string, usrName: string}>} — once per request and name. */
+    private static function tourNamed(string $name): array
     {
-        return once(function () use ($name): ?array {
+        return once(function () use ($name): array {
             $tour = Tour::query()->where('TourName', $name)->first(['TourID', 'TourName', 'TourDescription', 'TourDurationHours', 'Files']);
-            $files = $tour ? LegacyFiles::parse($tour->Files) : [];
 
-            // Every own tour («… - MyAT», as PHPRunner's 🔍), and any other tour with something to show.
-            $shown = $tour && (str_ends_with(trim($tour->TourName), self::OWN_TOUR_SUFFIX) || filled(trim((string) $tour->TourDescription)) || $files !== []);
-
-            return $shown ? ['tour' => $tour, 'files' => $files] : null;
+            return ['tour' => $tour, 'files' => $tour ? LegacyFiles::parse($tour->Files) : []];
         });
     }
 
@@ -278,16 +286,16 @@ class MyJobResource extends Resource
         $tour = $info['tour'];
         $parts = [];
 
-        if ((float) $tour->TourDurationHours > 0) {
+        if ($tour && (float) $tour->TourDurationHours > 0) {
             $hours = rtrim(rtrim(number_format((float) $tour->TourDurationHours, 1, ',', ''), '0'), ',');
             $parts[] = '<p><strong>Διάρκεια:</strong> '.e($hours).' ώρες</p>';
         }
 
-        if (filled(trim((string) $tour->TourDescription))) {
+        if ($tour && filled(trim((string) $tour->TourDescription))) {
             $parts[] = '<p>'.nl2br(e(trim((string) $tour->TourDescription))).'</p>';
         }
 
-        foreach ($info['files'] as $i => $file) {
+        foreach ($tour ? $info['files'] : [] as $i => $file) {
             $label = $file['usrName'] ?? basename($file['name']);
             $parts[] = '<p><a class="text-primary-600 underline" target="_blank" href="'.e(route('tour-files.show', [$tour->TourID, $i])).'"'
                 .Portal::pdfAttribute($label).'>'.e($label).'</a></p>';

@@ -24,6 +24,7 @@ use Filament\Facades\Filament;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -139,35 +140,41 @@ class PortalTest extends TestCase
     public function test_drivers_see_the_tour_details_and_files_as_phprunner(): void
     {
         $this->emptyTables(['vehicles', 'drivers', 'vehicle_assignments', 'tours']);
+        config(['services.phprunner.url' => 'https://old.example.test']);
         Storage::fake('phprunner_files');
         Storage::disk('phprunner_files')->put('corinth_ab12.pdf', '%PDF-1.4 corinth');
+        Http::fake([
+            'old.example.test/files/remote.pdf' => Http::response('%PDF-1.4 remote', 200, ['Content-Type' => 'application/pdf']),
+            '*' => Http::response('<html>login</html>', 200, ['Content-Type' => 'text/html']),
+        ]);
         $files = json_encode([
             ['name' => 'files/corinth_ab12.pdf', 'usrName' => 'Corinth Short Description.pdf', 'size' => 16, 'type' => 'application/pdf'],
-            ['name' => 'files/elsewhere.pdf', 'usrName' => 'Elsewhere.pdf', 'size' => 1, 'type' => 'application/pdf'],
+            ['name' => 'files/remote.pdf', 'usrName' => 'Remote.pdf', 'size' => 1, 'type' => 'application/pdf'],
+            ['name' => 'files/gone.pdf', 'usrName' => 'Gone.pdf', 'size' => 1, 'type' => 'application/pdf'],
         ]);
         $tour = DB::table('tours')->insertGetId(['TourName' => 'Ancient Corinth Half Day - MyAT', 'TourDescription' => '', 'TourDurationHours' => 5, 'Files' => $files], 'TourID');
-        DB::table('tours')->insert(['TourName' => 'Empty tour', 'TourDescription' => '', 'Files' => '']);
-        DB::table('tours')->insert(['TourName' => 'Delphi - MyAT', 'TourDescription' => '', 'Files' => '']);
         $me = $this->makeLegacyUser('Drivers');
         $job = $this->driverJob($me, 'Mine');
-        DB::table('transfers')->where('TransferID', $job)->update(['To' => 'Ancient Corinth Half Day - MyAT']);
-        $plain = $this->transfer($this->ours, ['CoachCompanyID' => 'VITO Mine', 'TransferDate' => Carbon::today(), 'To' => 'Empty tour'])->TransferID;
-        $own = $this->transfer($this->ours, ['CoachCompanyID' => 'VITO Mine', 'TransferDate' => Carbon::today(), 'To' => 'Delphi - MyAT'])->TransferID;
+        DB::table('transfers')->where('TransferID', $job)->update(['To' => 'Ancient Corinth Half Day - MyAT', 'TransferType' => 'Tour']);
+        $otherTour = $this->transfer($this->ours, ['CoachCompanyID' => 'VITO Mine', 'TransferDate' => Carbon::today(), 'TransferType' => 'Tour', 'To' => 'Meteora by train'])->TransferID;
+        $arrival = $this->transfer($this->ours, ['CoachCompanyID' => 'VITO Mine', 'TransferDate' => Carbon::today(), 'TransferType' => 'Arrival', 'To' => 'Hotel Grande Bretagne'])->TransferID;
         $this->actingAs($me);
 
-        // Shown on every own tour («- MyAT»), even with nothing filled in, and on others with a description or files.
+        // On every tour, as PHPRunner's 🔍 (even one with no tours row), not on transfers.
         Livewire::test(ListMyJobs::class)
             ->assertActionVisible(TestAction::make('tour')->table($job))
-            ->assertActionVisible(TestAction::make('tour')->table($own))
-            ->assertActionHidden(TestAction::make('tour')->table($plain));
+            ->assertActionVisible(TestAction::make('tour')->table($otherTour))
+            ->assertActionHidden(TestAction::make('tour')->table($arrival));
         $html = (string) MyJobResource::tourHtml(VTransfer::query()->findOrFail($job));
         $this->assertStringContainsString('5 ώρες', $html);
         $this->assertStringContainsString('href="'.route('tour-files.show', [$tour, 0]).'" data-myat-pdf="Corinth Short Description.pdf"', $html);
-        $this->assertStringContainsString('Δεν υπάρχουν ακόμα στοιχεία', (string) MyJobResource::tourHtml(VTransfer::query()->findOrFail($own)));
+        $this->assertStringContainsString('Δεν υπάρχουν ακόμα στοιχεία', (string) MyJobResource::tourHtml(VTransfer::query()->findOrFail($otherTour)));
 
-        // From this server's copy of PHPRunner's files folder, else through the PHPRunner site.
+        // Always from this site (Android saves it inside the session): this server's copy of
+        // PHPRunner's files folder, else fetched from the PHPRunner site; a redirect only if that fails.
         $this->get(route('tour-files.show', [$tour, 0]))->assertOk()->assertHeader('Content-Type', 'application/pdf');
-        $this->get(route('tour-files.show', [$tour, 1]))->assertRedirectContains('elsewhere.pdf');
+        $this->assertSame('%PDF-1.4 remote', $this->get(route('tour-files.show', [$tour, 1]))->assertOk()->assertHeader('Content-Type', 'application/pdf')->getContent());
+        $this->get(route('tour-files.show', [$tour, 2]))->assertRedirect('https://old.example.test/files/gone.pdf');
         $this->get(route('tour-files.show', [$tour, 5]))->assertNotFound();
         auth()->logout();
         $this->get(route('tour-files.show', [$tour, 0]))->assertForbidden();
