@@ -453,7 +453,10 @@ class TransfersTest extends TestCase
         // The driver of the vehicle that day, in its own column (PHPRunner: DriverName).
         Livewire::test(ListTransfers::class)
             ->assertTableColumnExists('DriverName')
-            ->assertTableColumnStateSet('DriverName', 'Nikos Papas', $mine);
+            ->assertTableColumnStateSet('DriverName', 'Nikos Papas', $mine)
+            // with the driver's phone in the same column (George, 2026-11-27), also in the Excel export
+            ->assertTableColumnFormattedStateSet('DriverName', 'Nikos Papas · 6900000000', $mine);
+        $this->assertSame('Nikos Papas', TransfersTable::driverWithPhone('Nikos Papas', ''));
 
         foreach (['Nikos', 'Baby seat', '6977123456', 'Acme Lease'] as $search) {
             Livewire::test(ListTransfers::class)->searchTable($search)

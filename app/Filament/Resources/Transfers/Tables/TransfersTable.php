@@ -27,6 +27,7 @@ use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
@@ -46,6 +47,12 @@ class TransfersTable
     ];
 
     /** One date shortcut on a transfers query. */
+    /** «Name · phone» for the Οδηγός column; either part may be missing. */
+    public static function driverWithPhone(?string $name, ?string $phone): string
+    {
+        return implode(' · ', array_filter([trim((string) $name), trim((string) $phone)], fn (string $part): bool => $part !== ''));
+    }
+
     public static function period(Builder $query, string $key): Builder
     {
         $today = Carbon::today();
@@ -68,6 +75,12 @@ class TransfersTable
 
     /** The day's driver of the transfer's vehicle, or the outside coach's partner (PHPRunner's DriverName). */
     public const DRIVER_NAME_SQL = 'Get_Driver_name(`transfers`.`CoachCompanyID`, `transfers`.`TransferDate`)';
+
+    /** The same driver's phone: the assigned driver's mobile, or the outside coach's (partner's) phones, as «Σήμερα». */
+    public const DRIVER_PHONE_SQL = 'IFNULL((SELECT d.MobilePhone FROM vehicle_assignments va INNER JOIN vehicles v ON va.VehicleID = v.VehicleID'
+        .' INNER JOIN drivers d ON d.DriverID = va.DriverID WHERE va.AssignmentDate = `transfers`.`TransferDate`'
+        .' AND v.VehicleName = `transfers`.`CoachCompanyID` LIMIT 1),'
+        ." (SELECT p.Phones FROM counterparties p WHERE p.CoachName = `transfers`.`CoachCompanyID` AND IFNULL(p.CoachName, '') <> '' LIMIT 1))";
 
     /** The open-items column (Exp. / Chg. / Ops / Fin. badges); kept first by PinsFlagsColumn. */
     public const FLAGS = 'flags';
@@ -111,7 +124,7 @@ class TransfersTable
                 ->orderBy('TransferDate')
                 ->orderBy('TransferTime_sort'))
             ->striped()
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query->addSelect(DB::raw(self::DRIVER_NAME_SQL.' AS `DriverName`')))
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->addSelect(DB::raw(self::DRIVER_NAME_SQL.' AS `DriverName`'), DB::raw(self::DRIVER_PHONE_SQL.' AS `DriverPhone`')))
             // Only the ID opens the transfer (and the pencil); a click elsewhere on the row does nothing.
             ->recordUrl(null)
             ->recordAction(null)
@@ -237,7 +250,9 @@ class TransfersTable
             self::quickEdit($text('CoachCompanyID', 'Coach')->sortable(), 'CoachCompanyID'),
             // PHPRunner's DriverName (datasource; there it was searchable only): the vehicle's driver
             // that day from the assignments, or the partner for an outside coach (Get_Driver_name).
+            // George, 2026-11-27: with the driver's phone in the same column (and in the Excel export).
             TextColumn::make('DriverName')->label('Οδηγός')->toggleable()->placeholder('')
+                ->formatStateUsing(fn (?string $state, Model $record): string => self::driverWithPhone($state, $record->getAttribute('DriverPhone')))
                 ->searchable(query: fn (Builder $query, string $search): Builder => $query
                     ->orWhereRaw(self::DRIVER_NAME_SQL.' LIKE ?', ['%'.$search.'%'])),
             $text('Notes', 'Transfer Notes', 50)->searchable(),
