@@ -6,6 +6,7 @@ use App\Filament\Resources\Dispatch\Pages\ListDispatch;
 use App\Mail\GuideAssignment;
 use App\Mail\OlpEntryRequest;
 use App\Models\VTransfer;
+use App\Services\Documents\Vouchers;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -118,6 +119,21 @@ class DispatchTest extends TestCase
         $this->assertStringContainsString('*Ωρα Pickup:* 10:00', $text);
         $this->assertStringContainsString('*Οδηγός:* Γιώργος Οδηγός-6971111111', $text);
         $this->assertSame("Delphi full day\nMuseum included", $job->TourDescription);
+    }
+
+    public function test_vouchers_fit_on_one_page(): void
+    {
+        // George, 2026-11-30: a lease contract with six passengers put its signatures on a second
+        // page. Long ones are printed tighter until they fit on one A4 page, as PHPRunner did.
+        $names = implode("\n", array_map(fn (int $i): string => "Passenger Number {$i} Longname", range(1, 10)));
+        $id = $this->job(['PassengerName' => $names, 'Pax' => '10', 'From' => 'Tripodon Plaka in the shade of Acropolis by GHH, Tripodon 12, Athina 105 56']);
+        $record = DB::table('v_transfers')->where('TransferID', $id)->first();
+
+        foreach (['Voucher', 'Voucher1'] as $page) {
+            $pdf = (new Vouchers)->pdf($page, (array) $record);
+            $this->assertStringStartsWith('%PDF', $pdf);
+            $this->assertSame(1, preg_match_all('#/Type\s*/Page[^s]#', $pdf), $page.' fits on one page');
+        }
     }
 
     public function test_every_voucher_renders(): void

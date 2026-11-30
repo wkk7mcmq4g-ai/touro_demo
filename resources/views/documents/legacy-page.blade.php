@@ -24,6 +24,22 @@
     .ql-size-large { font-size: 13pt; }
     .ql-size-small { font-size: 8pt; }
 </style>
+@if (! empty($fit) && $fit !== \App\Services\Documents\Vouchers::FIT[0])
+{{-- A tighter step so the voucher fits on one page (Vouchers::pdf). --}}
+@php([$pt, $pad, $img, $margin, $spacer, $title] = $fit)
+<style>
+    @page { margin: {{ $margin }}mm {{ $margin + 2 }}mm; }
+    body { font-size: {{ $pt }}pt; }
+    td { padding: {{ $pad }}pt 4pt; }
+    table { margin-bottom: {{ $spacer / 2 }}pt; }
+    .lp-grid tr.lp-spacer td { height: {{ $spacer }}pt; }
+    img { max-height: {{ $img }}mm; }
+    h3 { font-size: {{ $title }}pt; }
+    .ql-size-huge { font-size: {{ $title + 3 }}pt; }
+    .ql-size-large { font-size: {{ $title }}pt; }
+    .ql-size-small { font-size: {{ max($pt - 0.5, 5) }}pt; }
+</style>
+@endif
 @isset($pdfUrl)
 {{-- On screen (not Dompdf): an A4-like sheet at phone width, with a bar to get the PDF. --}}
 <style>
