@@ -27,7 +27,7 @@
                         :disabled="dirty > 0" :title="dirty > 0 ? 'Αποθηκεύστε ή αναιρέστε πρώτα τις αλλαγές' : ''">{{ $this->groupLabel($g) }}</button>
                 @endforeach
             </div>
-            <button type="button" class="myat-perm-link" x-show="fromFile > 0" x-on:click="resetAll()">Όπως στο PHPRunner</button>
+            <button type="button" class="myat-perm-link" x-show="fromFile > 0" x-on:click="resetAll()">Αρχικά δικαιώματα</button>
         </div>
         <p class="myat-perm-help">
             <b>Προβολή</b>: βλέπει και εξάγει σε Excel. <b>Πλήρης</b>: και προσθέτει, αλλάζει, διαγράφει. Ισχύει για όλους τους χρήστες της ομάδας.
@@ -49,7 +49,7 @@
                             @endforeach
                         </div>
                         @if ($row['level'] === 'custom')
-                            <small class="myat-perm-custom" x-show="now[@js($row['name'])] === 'custom'">ειδικό, από το PHPRunner ({{ $row['mask'] }})</small>
+                            <small class="myat-perm-custom" x-show="now[@js($row['name'])] === 'custom'">ειδικό ({{ $row['mask'] }})</small>
                         @endif
                     </div>
                 @endforeach
